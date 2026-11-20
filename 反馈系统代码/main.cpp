@@ -76,49 +76,6 @@ int test_oscilloscope()
                           << " 失败，耗时=" << elapsed_ms << " ms：" << error_message << std::endl;
                 errors.emplace_back(iteration, std::move(error_message));
             }
-            //从设备类读取本轮阶段耗时，打印不计入上面的get_data耗时。
-            const auto &timings = oscilloscope.last_timings();
-            if (timings.count > 0)
-            {
-                const auto begin = timings.stages.begin();
-                const auto end = begin + timings.count;
-                const auto slowest = std::max_element(begin, end, [](const auto &left, const auto &right)
-                {
-                    return left.milliseconds < right.milliseconds;
-                });
-                std::cout << "[ScopeTest] 第" << iteration << "轮阶段耗时(ms)：";
-                for (auto stage = begin; stage != end; ++stage)
-                {
-                    std::cout << (stage == begin ? "" : "，") << stage->name << '=' << stage->milliseconds;
-                    if (stage->failed) std::cout << "(异常阶段)";
-                }
-                std::cout << "；最慢=" << slowest->name << '(' << slowest->milliseconds << " ms)" << std::endl;
-            }
-            const auto print_polling = [](const char *label, const OscilloscopePollingTimings &polling)
-            {
-                const double accounted_ms = polling.acquisition_query.milliseconds +
-                                            polling.trigger_query.milliseconds +
-                                            polling.force_command.milliseconds + polling.sleep.milliseconds;
-                std::cout << "[ScopeTest] " << label << "轮询细分(ms，已包含在阶段耗时中)："
-                          << "采集状态查询=" << polling.acquisition_query.milliseconds
-                          << '(' << polling.acquisition_query.calls << "次)，触发状态查询="
-                          << polling.trigger_query.milliseconds << '(' << polling.trigger_query.calls
-                          << "次)，强制触发发送=" << polling.force_command.milliseconds
-                          << '(' << polling.force_command.calls << "次)，实际休眠=" << polling.sleep.milliseconds
-                          << '(' << polling.sleep.calls << "次)，其他循环及计时开销="
-                          << std::max(0.0, polling.total_ms - accounted_ms)
-                          << "，本阶段总耗时=" << polling.total_ms
-                          << (polling.started ? "" : "(未进入)") << std::endl;
-            };
-            print_polling("首次强制触发前", timings.before_force);
-            print_polling("首次强制触发后", timings.after_force);
-            std::cout << "[ScopeTest] 轮询合计="
-                      << timings.before_force.total_ms + timings.after_force.total_ms
-                      << " ms，强制触发=" << timings.force_count << "次，曾观察到采集运行="
-                      << (timings.saw_running ? "是" : "否")
-                      << "，本轮观察到ARMED=" << (timings.saw_armed ? "是" : "否")
-                      << "，最后ACQUIRE:STATE=" << timings.last_acquisition_state
-                      << "，最后查询到TRIGGER:STATE=" << timings.last_trigger_state << std::endl;
         }
         const std::clock_t cpu_end = std::clock();
         const double total_ms = std::chrono::duration<double, std::milli>(Clock::now() - loop_start).count();
@@ -160,12 +117,8 @@ int test_oscilloscope()
     }
 }
 
-int main(int argc, char *argv[])
+int main()
 {
-
-    return test_oscilloscope();
-
-
     //初始化
     EPC epc;
     Oscilloscope oscilloscope;
