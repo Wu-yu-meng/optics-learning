@@ -56,8 +56,19 @@ Oscilloscope::Oscilloscope()
 
     try
     {
-        //设置CH1的波形传输范围和格式
         send_command("HEADER OFF");//去除前缀
+
+        //初始化时停止原有采集，统一设置单次采集和AUTO触发
+        if (std::stoi(query("ACQUIRE:STATE?")) != 0)
+        {
+            //原有采集可能正以NORMAL等待触发，先恢复AUTO再停止
+            send_command("TRIGGER:A:MODE AUTO;:ACQUIRE:STATE OFF");
+            wait_until_idle("停止初始采集");
+        }
+        send_command("ACQUIRE:STOPAFTER SEQUENCE");
+        send_command("TRIGGER:A:MODE AUTO");
+
+        //设置CH1的波形传输范围和格式
         send_command("SELECT:CH1 ON");//显示1通道
         send_command("DATA:SOURCE CH1");//读取1通道
         send_command("DATA:START 1");//从记录中的第一个点开始读1
@@ -66,13 +77,15 @@ Oscilloscope::Oscilloscope()
         send_command("DATA:WIDTH 2");//每个点占16位
 
         //临时诊断：同一连接只在初始化时读回一次，不向100轮采集循环添加查询。
-        //这些设置没有被acquire_data改写；用于区分记录时长、采集模式和设备准备开销。
+        //用于区分记录时长、采集模式和设备准备开销，运行中的状态以超时诊断为准。
         constexpr struct
         {
             const char *label;
             const char *command;
         } settings[] = {
             {"采集模式", "ACQUIRE:MODE?"},
+            {"触发模式", "TRIGGER:A:MODE?"},
+            {"停止方式", "ACQUIRE:STOPAFTER?"},
             {"平均次数(仅平均模式生效)", "ACQUIRE:NUMAVG?"},
             {"硬件记录长度(点)", "HORIZONTAL:RECORDLENGTH?"},
             {"时基(s/div)", "HORIZONTAL:SCALE?"},
@@ -115,26 +128,31 @@ Oscilloscope::~Oscilloscope()
 
 OscilloscopeData Oscilloscope::get_data()
 {
-    return acquire_data();
+    try
+    {
+        return acquire_data();
+    }
+    catch (...)
+    {
+        //采集失败时停止本轮，保留原始异常，不返回未完成的波形
+        try
+        {
+            send_command("TRIGGER:A:MODE AUTO;:ACQUIRE:STATE OFF");
+        }
+        catch (const std::exception &error)
+        {
+            std::cerr << "[Oscilloscope] 采集失败后停止指令发送失败：" << error.what() << std::endl;
+        }
+        throw;
+    }
 }
 
 OscilloscopeData Oscilloscope::acquire_data()
 {
-    //仍在采集时先停止，已经停止则直接准备本轮采集
-    if (std::stoi(query("ACQUIRE:STATE?")) != 0)
-    {
-        send_command("ACQUIRE:STATE OFF");
-        wait_until_idle("停止上一轮采集");
-    }
-
-    //启动一轮新的单次采集，没有信号触发时由AUTO完成触发
-    send_command("TRIGGER:A:MODE AUTO");
-    send_command("ACQUIRE:STOPAFTER SEQUENCE");
-    send_command("ACQUIRE:STATE ON");
+    //启动后重新设置AUTO，避免单次采集切回NORMAL后一直等待信号触发
+    //两条根路径指令合并发送，按顺序执行，固定配置仍只在初始化时设置
+    send_command("ACQUIRE:STATE ON;:TRIGGER:A:MODE AUTO");
     wait_until_idle("本轮单次采集");//等待本轮采集完成后再读取波形
-
-    //明确读取CH1。
-    send_command("DATA:SOURCE CH1");
 
     //同一对象仅首次查询；全部查询和校验成功后才提交缓存，避免复用半份参数。
     if (!m_waveform_parameters)
@@ -218,7 +236,22 @@ void Oscilloscope::wait_until_idle(const std::string &stage)
         }
         if (std::chrono::steady_clock::now() >= deadline)
         {
-            throw std::runtime_error(stage + "超时，BUSY=" + std::to_string(busy));
+            //超时时读回采集和触发状态，区分等待触发与其他未完成操作
+            std::string reason = stage + "超时，BUSY=" + std::to_string(busy);
+            try
+            {
+                const std::string acquisition_state = query("ACQUIRE:STATE?");
+                const std::string trigger_state = query("TRIGGER:STATE?");
+                const std::string trigger_mode = query("TRIGGER:A:MODE?");
+                reason += "，ACQUIRE:STATE=" + acquisition_state.substr(0,acquisition_state.find_first_of("\r\n"));
+                reason += "，TRIGGER:STATE=" + trigger_state.substr(0,trigger_state.find_first_of("\r\n"));
+                reason += "，TRIGGER:A:MODE=" + trigger_mode.substr(0,trigger_mode.find_first_of("\r\n"));
+            }
+            catch (const std::exception &error)
+            {
+                reason += "，读取超时状态失败：" + std::string(error.what());
+            }
+            throw std::runtime_error(reason);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }

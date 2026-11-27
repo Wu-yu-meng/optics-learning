@@ -119,6 +119,9 @@ int test_oscilloscope()
 
 int main()
 {
+    //临时运行示波器连续采集测试
+    //return test_oscilloscope();
+
     //初始化
     EPC epc;
     Oscilloscope oscilloscope;
@@ -151,7 +154,7 @@ int main()
             ++pass_count;
         }
 
-        //输出本轮结果、当前设置和下一轮设置
+        //输出本轮结果和当前设置，未通过时再输出下一轮设置
         std::cout << "[FeedbackSystem] trial=" << trial_count
                   << " pulse_criterion=" << (feed_back_output.is_locked ? "PASS" : "FAIL")
                   << " pass_count=" << pass_count
@@ -162,6 +165,15 @@ int main()
         {
             std::cout << ' ' << setting.command << '=' << setting.val;
         }
+
+        //通过锁模判据后退出，保留本轮已生效的EPC设置
+        if (feed_back_output.is_locked)
+        {
+            std::cout << std::endl;
+            std::cout << "[FeedbackSystem]已通过锁模判据，停止搜索，保留当前EPC设置" << std::endl;
+            break;
+        }
+
         std::cout << " next settings:";
         for (const Send2EPC &setting : feed_back_output.epc_data)
         {
