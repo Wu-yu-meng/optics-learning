@@ -1,26 +1,39 @@
 #include "optical_element/EDF.hpp"
 #include "algorithm/DFT.hpp"
 #include <cmath>
+#include <stdexcept>
 #include <utility>
 
 EDF::EDF(double g_0, double E_sat, double length, double gain_bandwidth_thz,
-         double ase_noise_energy_pj_per_pass, std::uint64_t random_seed, double noise_bandwidth_thz)
+         double ase_noise_energy_pj_per_pass, std::uint64_t random_seed, double noise_bandwidth_thz,
+         double gain_recovery_time_s, double round_trip_time_s)
     : m_g_0(g_0),
       m_E_sat(E_sat),
       m_length(length),
+      m_gain_recovery_time_s(gain_recovery_time_s),
+      m_round_trip_time_s(round_trip_time_s),
+      m_gain_per_m(g_0),
       m_gain_bandwidth_thz(gain_bandwidth_thz),
       m_noise_bandwidth_thz(noise_bandwidth_thz),
       m_ase_noise_energy_pj_per_pass(ase_noise_energy_pj_per_pass),
       m_random_seed(random_seed),
       m_random_engine(random_seed)
 {
+    if (!std::isfinite(m_gain_recovery_time_s) || m_gain_recovery_time_s < 0.0)
+    {
+        throw std::invalid_argument("[EDF]增益恢复时间必须为非负有限数，单位s");
+    }
+    if (m_gain_recovery_time_s > 0.0 && (!std::isfinite(m_round_trip_time_s) || m_round_trip_time_s <= 0.0))
+    {
+        throw std::invalid_argument("[EDF]启用动态增益时需要设置正的往返时间，单位s");
+    }
 }
 
 OpticalOutputs EDF::propagate(const OpticalInputs &input_optical_fields)
 {
     const OpticalField& input_optical_field = input_optical_fields.at("in").get();
     
-    //按照g= g_0 * (1 + E/E_t)^(-1)的模型进行增益系数计算
+    //计算饱和值，并根据增益恢复时间选择直接饱和或跨圈演化
     //然后计算功率开根，乘到电场上
 
     //计算光场的能量
@@ -36,8 +49,21 @@ OpticalOutputs EDF::propagate(const OpticalInputs &input_optical_fields)
         energy_j += power_w * sample_stride_s;
     }
 
-    //计算增益系数
-    double g = m_g_0 / (1 + energy_j / (m_E_sat * 1.0e-12));
+    //计算增益平衡值，动态模型的定常解与原模型一致
+    const double energy_ratio = energy_j / (m_E_sat * 1.0e-12);
+    const double equilibrium_gain_per_m = m_g_0 / (1.0 + energy_ratio);
+    double g = equilibrium_gain_per_m;
+    if (m_gain_recovery_time_s > 0.0)
+    {
+        //Tg*dg/dt = g0 - g - g*E/Esat，E在本圈内按当前输入能量保持不变。
+        //按一圈TR解析积分，避免显式Euler在强脉冲下产生负增益。
+        const double response = (1.0 + energy_ratio) * m_round_trip_time_s / m_gain_recovery_time_s;
+        const double change_fraction = -std::expm1(-response);
+
+        //本次放大使用这一圈的平均增益，末态留给下一圈；不再额外施加一次饱和。
+        g = equilibrium_gain_per_m + (m_gain_per_m - equilibrium_gain_per_m) * change_fraction / response;
+        m_gain_per_m += (equilibrium_gain_per_m - m_gain_per_m) * change_fraction;
+    }
 
     //转到频域，按照相对载频的偏移施加高斯增益系数谱。
     DFT::Spectrum spectrum = DFT::forward(input_optical_field);

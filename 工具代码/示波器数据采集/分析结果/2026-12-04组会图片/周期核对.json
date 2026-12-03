@@ -1,0 +1,38 @@
+[
+  {
+    "group": "150mw/锁模",
+    "median_peak_spacing_ns": 108.79999999980488,
+    "peak_count": 184,
+    "record": "waveform_000001.csv"
+  },
+  {
+    "group": "150mw/锁模2",
+    "median_peak_spacing_ns": 108.79999999980488,
+    "peak_count": 184,
+    "record": "waveform_000001.csv"
+  },
+  {
+    "group": "150mw/锁模3",
+    "median_peak_spacing_ns": 108.79999999980488,
+    "peak_count": 184,
+    "record": "waveform_000001.csv"
+  },
+  {
+    "group": "200mw/锁模",
+    "median_peak_spacing_ns": 108.79999999980488,
+    "peak_count": 184,
+    "record": "waveform_000001.csv"
+  },
+  {
+    "group": "200mw/锁模2",
+    "median_peak_spacing_ns": 108.79999999980488,
+    "peak_count": 184,
+    "record": "waveform_000001.csv"
+  },
+  {
+    "group": "200mw/锁模3",
+    "median_peak_spacing_ns": 108.79999999980488,
+    "peak_count": 184,
+    "record": "waveform_000001.csv"
+  }
+]
