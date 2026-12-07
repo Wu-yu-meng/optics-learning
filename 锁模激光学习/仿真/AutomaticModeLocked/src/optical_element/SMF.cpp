@@ -53,19 +53,26 @@ OpticalOutputs SMF::propagate(const OpticalInputs &input_optical_fields)
     
     //对称分步：半步色散->整步Kerr->半步色散
     double remaining_length_m = m_length_m;
+    double previous_half_step_length_m = 0.0;
     while (remaining_length_m > 0.0)
     {
         //计算步长
         double step_length_m = std::min(max_step_length_m, remaining_length_m);
         double half_step_length_m = step_length_m / 2.0;
 
-        //色散和kerr
-        dispersion2(output_optical_field, half_step_length_m);
+        //上一段的后半步色散与当前段的前半步色散合并，首段只计算当前半步。
+        dispersion2(output_optical_field, previous_half_step_length_m + half_step_length_m);
         kerr(output_optical_field, step_length_m);
-        dispersion2(output_optical_field, half_step_length_m);
 
-        //写回
+        //保留当前段的后半步色散，下一段合并计算。
+        previous_half_step_length_m = half_step_length_m;
         remaining_length_m -= step_length_m;
+    }
+
+    //最后一段的后半步色散单独计算，零长度不进行传播。
+    if (previous_half_step_length_m > 0.0)
+    {
+        dispersion2(output_optical_field, previous_half_step_length_m);
     }
 
     //返回

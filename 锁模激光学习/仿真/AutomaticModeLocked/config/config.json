@@ -122,7 +122,7 @@
         {
             "wave_length_nm": 1550,
             "sample_stride_fs": 5.0,
-            "sample_size": 203840,
+            "sample_size": 2038400,
             "fwhm_time_fs": 100.0,
             "peak_power_w": 1.0,
             "polarization_angle_deg": 45.0,
