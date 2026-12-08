@@ -12,4 +12,5 @@ public:
     OpticalCavity build(Channel<CavityMessage> &cavity_channel, Channel<UIMessage> &ui_channel);//创建激光腔
 private:
     ReJson m_config;
+    std::string m_config_path;
 };

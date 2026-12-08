@@ -32,7 +32,17 @@
 
 目前可配置的仪器是 `VirtualOpticalPowerVisualizer`。`Oscilloscope` 和 `OpticalSpectrumAnalyzer` 的测量功能仍待实现。
 
+SMF的ONNX和OpenVINO快速验证：
+
+将`basic_config.SMF.backend`设为`openvino`，整根SMF的分段FFT色散和Kerr在一次推理中完成。时域和接口使用FP16，频谱运算使用FP32。启动时自动按当前参数和采样网格检查模型，不匹配则重新导出，匹配则复用。具体命令、数值比较与精度说明见[导出工具说明](tools/smf_openvino/README.md)。设为`fft`可恢复原有计算路径。
+
+SMF的TensorRT部署版本：
+
+当前`basic_config.SMF.backend`设为`tensorrt`，使用RTX GPU执行整根SMF的FFT/IFFT和Kerr图；模型按配置自动构建并缓存。当前验证网格为65536点。OpenVINO版本保留。安装、编译和纯仿真比较命令见[TensorRT部署说明](tools/smf_tensorrt/README.md)。
+
 EDF动态增益的快速验证：
+
+EDF现使用[CPU优化版本](tools/edf_cpu/README.md)：保留双精度与完整采样窗口，合并信号和噪声的逆FFT，缓存固定频谱、复用缓冲区，并行处理逐点计算。`profiling`开启时增加`[Timing][EDF.edf1]`分项日志；`EDFBenchmark`可与优化前的固定种子实现对照。
 
 EDF参数中的 `gain_recovery_time_s` 为无信号时的增益恢复时间，单位s；设为0或不配置时，恢复原来的逐圈饱和增益。`basic_config.round_trip_time_s` 是一次 `propagate` 对应的物理往返时间，与UI帧率、时间窗口和时间采样步长无关。当前按5m SMF加1m EDF、群折射率约1.468，取一圈约29.4ns。
 

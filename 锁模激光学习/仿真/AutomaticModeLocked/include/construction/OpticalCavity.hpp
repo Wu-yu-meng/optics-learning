@@ -5,6 +5,7 @@
 #include "optical_element/OpticalElement.hpp"
 #include "instrument/Instrument.hpp"
 #include "algorithm/RandomSearch.hpp"
+#include "profiling/TimingRecorder.hpp"
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -33,7 +34,7 @@ private:
 
     void apply_command();//调度指令
     void calculate_once();//计算一圈光场传播
-    void publish_observations();//测量各观测点并发布仪器画面
+    void publish_observations(std::chrono::steady_clock::time_point calculation_started = {});//测量各观测点并发布仪器画面
     void apply_feedback();//进行反馈
 
     Channel<UIMessage>::Subscriber m_subscriber;//接收UI发出的消息
@@ -76,5 +77,7 @@ private:
     bool m_running = false;//启动时暂停
     bool m_stopped = false;//是否终止，只在计算线程中修改
     bool m_observations_requested = false;//是否收到刷新当前画面的请求
+    TimingRecorder m_timings{"Cavity"};//计算线程的分项耗时
+    std::chrono::steady_clock::time_point m_previous_round_started{};
 
 };

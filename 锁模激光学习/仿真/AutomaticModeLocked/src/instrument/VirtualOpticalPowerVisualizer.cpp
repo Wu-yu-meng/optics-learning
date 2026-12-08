@@ -1,17 +1,22 @@
 #include "instrument/VirtualOpticalPowerVisualizer.hpp"
 #include <Eigen/Core>
+#include <algorithm>
+#include <array>
 #include <vector>
 #include <opencv2/imgproc.hpp>
 
-VirtualOpticalPowerVisualizer::VirtualOpticalPowerVisualizer(const std::string& name)
-    : m_name("虚拟光功率器-" + name)
+VirtualOpticalPowerVisualizer::VirtualOpticalPowerVisualizer(const std::string& name, bool profiling_enabled, double report_interval_ms)
+    : m_name("虚拟光功率器-" + name),
+      m_timings("Instrument." + name,profiling_enabled,report_interval_ms)
 {
 }
 
 cv::Mat VirtualOpticalPowerVisualizer::measure(size_t loop_count, const OpticalField &optical_field)
 {
+    const TimingRecorder::Clock::time_point started = TimingRecorder::Clock::now();
     //获取x,y,total功率采样。
     Eigen::Matrix<double, 3, Eigen::Dynamic> measurement = measure(optical_field);
+    const TimingRecorder::Clock::time_point measured = TimingRecorder::Clock::now();
 
 
     //计算峰值功率和总能量
@@ -65,13 +70,45 @@ cv::Mat VirtualOpticalPowerVisualizer::measure(size_t loop_count, const OpticalF
     for (int curve = 0; curve < 3; ++curve)
     {
         std::vector<cv::Point> points;
-        points.reserve(static_cast<std::size_t>(measurement.cols()));
-        for (Eigen::Index column = 0; column < measurement.cols(); ++column)
+        points.reserve(static_cast<std::size_t>(std::min<Eigen::Index>(measurement.cols(),4 * (right - left + 1))));
+        Eigen::Index first = 0;
+        while (first < measurement.cols())
         {
-            const int x = left + static_cast<int>(static_cast<double>(column) / sample_intervals * (right - left));
-            const double ratio = measurement(rows[curve], column) / y_axis_max_w;
-            const int y = bottom - static_cast<int>(ratio * (bottom - top));
-            points.emplace_back(x - left, y - top);//子图像使用相对绘图区左上角的坐标。
+            //同一像素列只绘制首尾和极值点，保留窄脉冲，避免重复绘制大量重合线段。
+            const int x = static_cast<int>(first * (right - left) / sample_intervals);
+            const Eigen::Index end = std::min<Eigen::Index>(measurement.cols(),
+                (static_cast<Eigen::Index>(x + 1) * sample_intervals + right - left - 1) / (right - left));
+            Eigen::Index minimum = first, maximum = first;
+            for (Eigen::Index column = first + 1; column < end; ++column)
+            {
+                if (measurement(rows[curve],column) < measurement(rows[curve],minimum))
+                {
+                    minimum = column;
+                }
+                if (measurement(rows[curve],column) > measurement(rows[curve],maximum))
+                {
+                    maximum = column;
+                }
+            }
+            std::array<Eigen::Index,4> columns{{first,minimum,maximum,end - 1}};
+            std::sort(columns.begin(),columns.end());//按采样先后绘制，保留相邻像素列之间的连接关系。
+            Eigen::Index previous = -1;
+            for (Eigen::Index column : columns)
+            {
+                if (column == previous)
+                {
+                    continue;
+                }
+                const double ratio = measurement(rows[curve],column) / y_axis_max_w;
+                const int y = bottom - static_cast<int>(ratio * (bottom - top));
+                const cv::Point point{x,y - top};//子图像使用相对绘图区左上角的坐标。
+                if (points.empty() || points.back() != point)
+                {
+                    points.push_back(point);
+                }
+                previous = column;
+            }
+            first = end;
         }
         cv::polylines(plot_image, points, false, colors[curve], curve == 0 ? 2 : 1, cv::LINE_AA);
 
@@ -82,6 +119,11 @@ cv::Mat VirtualOpticalPowerVisualizer::measure(size_t loop_count, const OpticalF
     cv::putText(image, cv::format("Y scale: %.4g W", y_axis_max_w), {650, 692}, cv::FONT_HERSHEY_SIMPLEX, 0.46, foreground, 1, cv::LINE_AA);
 
     //返回图像，由外部可视化管理器负责显示和处理按键。
+    const TimingRecorder::Clock::time_point finished = TimingRecorder::Clock::now();
+    m_timings.add("measurement",started,measured);
+    m_timings.add("drawing",measured,finished);
+    m_timings.add("total",started,finished);
+    m_timings.finish_sample(loop_count);
     return image;
 }
 

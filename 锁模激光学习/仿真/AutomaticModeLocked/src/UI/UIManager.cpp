@@ -5,6 +5,7 @@
 #include "communication/messages/SetRunningMessage.hpp"
 #include "communication/messages/SingleStepMessage.hpp"
 #include "communication/messages/StopMessage.hpp"
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <opencv2/highgui.hpp>
@@ -15,6 +16,7 @@ UIManager::UIManager(const std::string &config_path,Channel<UIMessage> &ui_chann
     : m_publisher(ui_channel.create_publisher()),m_subscriber(cavity_channel.create_subscriber())
 {
     ReJson config(config_path);
+    m_timings.configure(config.config_["profiling"]);
     m_feedback_status = static_cast<int>(config.config_["random_search"]["enabled"]) != 0
         ? "Random search: collecting measurements" : "Random search: disabled";
 
@@ -69,23 +71,68 @@ void UIManager::run()
 {
     while (!m_stopped)
     {
+        const TimingRecorder::Clock::time_point started = TimingRecorder::Clock::now();
         update();
+        const TimingRecorder::Clock::time_point updated = TimingRecorder::Clock::now();
         const int key = cv::waitKey(10);
+        const TimingRecorder::Clock::time_point events_processed = TimingRecorder::Clock::now();
         if (!m_stop_requested && !m_stopped)
         {
             handle_key(key);
         }
+        m_timings.add("update",started,updated);
+        m_timings.add("waitKey_and_events_including_10ms_wait",updated,events_processed);
+        const TimingRecorder::Clock::time_point finished = TimingRecorder::Clock::now();
+        m_timings.add("key_handling",events_processed,finished);
+        m_timings.add("total",started,finished);
+        size_t latest_loop = 0;
+        if (m_timings.enabled() && !m_stop_requested && !m_stopped)
+        {
+            for (std::pair<const std::string,Window> &entry : m_windows)
+            {
+                Window &window = entry.second;
+                latest_loop = std::max(latest_loop,window.loop_count);
+                if (!m_running)
+                {
+                    window.previous_frame_presented = {};
+                }
+                if (!window.frame_pending)
+                {
+                    continue;
+                }
+                //waitKey完成本轮事件处理后统计，不将imshow提交时刻当作显示完成时刻。
+                const std::string prefix = "frame." + entry.first + ".";
+                m_timings.add(prefix + "publish_to_ui_events",window.published_at,events_processed);
+                if (window.calculation_started != TimingRecorder::Clock::time_point{})
+                {
+                    m_timings.add(prefix + "end_to_end",window.calculation_started,events_processed);
+                }
+                if (m_running && window.previous_frame_presented != TimingRecorder::Clock::time_point{})
+                {
+                    m_timings.add(prefix + "interval",window.previous_frame_presented,events_processed);
+                }
+                window.previous_frame_presented = m_running ? events_processed : TimingRecorder::Clock::time_point{};
+                window.frame_pending = false;
+            }
+        }
+        m_timings.finish_sample(latest_loop);
     }
+    m_timings.flush();
     cv::destroyAllWindows();
 }
 
 void UIManager::update()
 {
+    const TimingRecorder::Clock::time_point started = TimingRecorder::Clock::now();
     const Channel<CavityMessage>::MessageQueue messages = m_subscriber.receive();
+    const TimingRecorder::Clock::time_point received = TimingRecorder::Clock::now();
     for (const Channel<CavityMessage>::DataPtr &message : messages)
     {
         message->apply(*this);
     }
+    const TimingRecorder::Clock::time_point applied = TimingRecorder::Clock::now();
+    m_timings.add("receive",started,received);
+    m_timings.add("messages_apply",received,applied);
     if (m_stop_requested || m_stopped)
     {
         return;
@@ -118,11 +165,15 @@ void UIManager::update()
     }
 
     //整批接收后，每台仪器只显示最新的一帧，cv::Mat持有图片缓冲区。
+    const TimingRecorder::Clock::time_point submit_started = TimingRecorder::Clock::now();
+    m_timings.add("window_and_trackbar_poll",applied,submit_started);
     for (const std::pair<const std::string,Window> &window : m_windows)
     {
         cv::setWindowTitle(window.second.window_id,window.second.window_name);
         cv::imshow(window.second.window_id,window.second.image);
     }
+    const TimingRecorder::Clock::time_point submitted = TimingRecorder::Clock::now();
+    m_timings.add("instruments_submit",submit_started,submitted);
 
     cv::Mat control_image(175 + static_cast<int>(m_epc_names.size()) * 25,800,CV_8UC3,cv::Scalar(28,28,28));
     const cv::Scalar foreground(225,225,225);
@@ -136,13 +187,24 @@ void UIManager::update()
                     {25,175 + static_cast<int>(index) * 25},cv::FONT_HERSHEY_SIMPLEX,0.5,foreground,1,cv::LINE_AA);
     }
     cv::imshow(m_control_window,control_image);
+    m_timings.add("controls_draw_and_submit",submitted,TimingRecorder::Clock::now());
 }
 
-void UIManager::set_image(const std::string &instrument_name,const std::string &window_name,const cv::Mat &image)
+void UIManager::set_image(const std::string &instrument_name,const std::string &window_name,const cv::Mat &image,
+                          std::chrono::steady_clock::time_point published_at,
+                          std::chrono::steady_clock::time_point calculation_started,size_t loop_count)
 {
     Window &window = m_windows.at(instrument_name);
     window.window_name = window_name;
     window.image = image;
+    if (m_timings.enabled())
+    {
+        m_timings.add("frame." + instrument_name + ".queue_wait",published_at,TimingRecorder::Clock::now());
+        window.published_at = published_at;
+        window.calculation_started = calculation_started;
+        window.loop_count = loop_count;
+        window.frame_pending = true;
+    }
 }
 
 void UIManager::report_result(bool success,const std::string &reason)

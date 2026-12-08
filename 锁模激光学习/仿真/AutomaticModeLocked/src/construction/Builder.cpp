@@ -1,6 +1,10 @@
 #include "construction/Builder.hpp"
 #include "construction/InitOpticalField.hpp"
 #include "optical_element/SMF.hpp"
+#include "optical_element/SMFOpenVINO.hpp"
+#ifdef SMF_ENABLE_TENSORRT
+#include "optical_element/SMFTensorRT.hpp"
+#endif
 #include "optical_element/EDF.hpp"
 #include "optical_element/EPC.hpp"
 #include "optical_element/OC.hpp"
@@ -8,13 +12,15 @@
 #include "instrument/VirtualOpticalPowerVisualizer.hpp"
 #include <algorithm>
 #include <functional>
+#include <filesystem>
 #include <memory>
 #include <stdexcept>
 #include <unordered_set>
 #include <utility>
 
 Builder::Builder(const std::string &config_path)
-    : m_config(config_path)
+    : m_config(config_path),
+      m_config_path(config_path)
 {
 }
 
@@ -23,10 +29,28 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel, Channel<UIM
     //读取配置文件中的参数。构建element
     const cv::FileNode elements_config = m_config.config_["elements"];
     const cv::FileNode basic_config = m_config.config_["basic_config"];
+    const cv::FileNode profiling = m_config.config_["profiling"];
+    const bool profiling_enabled = !profiling.empty() && static_cast<int>(profiling["enabled"]) != 0;
+    const double report_interval_ms = profiling.empty() || profiling["report_interval_ms"].empty()
+        ? 2000.0 : static_cast<double>(profiling["report_interval_ms"]);
     const std::string start_element = static_cast<std::string>(m_config.config_["start_element"]);
     std::vector<OpticalCavity::Element> elements;
     std::unordered_map<std::string,size_t> element_indices;//器件名称对应的编号
     std::unordered_map<std::string,size_t> output_indices;//完整输出端口名对应的器件编号
+
+    //模型参数和采样网格随配置变化，启动时自动准备，传播过程中只执行推理。
+    if (static_cast<std::string>(basic_config["SMF"]["backend"]) == "openvino")
+    {
+        SMFOpenVINO::prepare_models(m_config_path);
+    }
+    else if (static_cast<std::string>(basic_config["SMF"]["backend"]) == "tensorrt")
+    {
+#ifdef SMF_ENABLE_TENSORRT
+        SMFTensorRT::prepare_models(m_config_path);
+#else
+        throw std::runtime_error("[Builder]当前构建未启用TensorRT，请安装依赖后重新配置CMake");
+#endif
+    }
     
     //构造器件
     for (const cv::FileNode &element_config : elements_config)
@@ -44,11 +68,52 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel, Channel<UIM
         //根据器件类型读取各自的构造参数
         if (type == "SMF")
         {
-            element.element_ptr = std::make_unique<SMF>(
-                static_cast<double>(parameters["gamma_per_w_m"]),
-                static_cast<double>(parameters["length_m"]),
-                static_cast<double>(parameters["beta2_ps2_per_km"]),
-                static_cast<double>(basic_config["SMF"]["step_length_m"]));
+            const cv::FileNode smf_config = basic_config["SMF"];
+            const std::string backend = smf_config["backend"].empty() ? "fft" : static_cast<std::string>(smf_config["backend"]);
+            if (backend == "openvino")
+            {
+                //模型目录相对于配置文件，每个SMF器件对应一个同名模型。
+                const std::filesystem::path model_directory = std::filesystem::path(m_config_path).parent_path() /
+                    static_cast<std::string>(smf_config["openvino_model_directory"]);
+                element.element_ptr = std::make_unique<SMFOpenVINO>(
+                    static_cast<double>(parameters["gamma_per_w_m"]),
+                    static_cast<double>(parameters["length_m"]),
+                    static_cast<double>(parameters["beta2_ps2_per_km"]),
+                    static_cast<double>(smf_config["step_length_m"]),
+                    (model_directory / (element.my_name + ".xml")).string(),
+                    static_cast<std::string>(smf_config["openvino_device"]),
+                    profiling_enabled,report_interval_ms);
+            }
+            else if (backend == "tensorrt")
+            {
+#ifdef SMF_ENABLE_TENSORRT
+                const std::string directory = smf_config["tensorrt_model_directory"].empty()
+                    ? "../models/smf_tensorrt" : static_cast<std::string>(smf_config["tensorrt_model_directory"]);
+                const std::filesystem::path model_directory = std::filesystem::path(m_config_path).parent_path() /
+                    directory;
+                element.element_ptr = std::make_unique<SMFTensorRT>(
+                    static_cast<double>(parameters["gamma_per_w_m"]),
+                    static_cast<double>(parameters["length_m"]),
+                    static_cast<double>(parameters["beta2_ps2_per_km"]),
+                    static_cast<double>(smf_config["step_length_m"]),
+                    (model_directory / (element.my_name + ".engine")).string(),
+                    profiling_enabled,report_interval_ms);
+#else
+                throw std::runtime_error("[Builder]当前构建未启用TensorRT");
+#endif
+            }
+            else if (backend == "fft")
+            {
+                element.element_ptr = std::make_unique<SMF>(
+                    static_cast<double>(parameters["gamma_per_w_m"]),
+                    static_cast<double>(parameters["length_m"]),
+                    static_cast<double>(parameters["beta2_ps2_per_km"]),
+                    static_cast<double>(smf_config["step_length_m"]));
+            }
+            else
+            {
+                throw std::invalid_argument("[Builder]未知的SMF计算后端：" + backend);
+            }
         }
         else if (type == "EDF")
         {
@@ -61,7 +126,8 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel, Channel<UIM
                 static_cast<std::uint64_t>(static_cast<double>(parameters["random_seed"])),
                 static_cast<double>(parameters["noise_bandwidth_thz"]),
                 parameters["gain_recovery_time_s"].empty() ? 0.0 : static_cast<double>(parameters["gain_recovery_time_s"]),
-                basic_config["round_trip_time_s"].empty() ? 0.0 : static_cast<double>(basic_config["round_trip_time_s"]));
+                basic_config["round_trip_time_s"].empty() ? 0.0 : static_cast<double>(basic_config["round_trip_time_s"]),
+                profiling_enabled,report_interval_ms,element.my_name);
         }
         else if (type == "EPC")
         {
@@ -226,7 +292,7 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel, Channel<UIM
             {
                 throw std::invalid_argument("[Builder]光功率仪当前不支持额外参数：" + observation.my_name);
             }
-            observation.instrument_ptr = std::make_unique<VirtualOpticalPowerVisualizer>(observation.my_name);
+            observation.instrument_ptr = std::make_unique<VirtualOpticalPowerVisualizer>(observation.my_name,profiling_enabled,report_interval_ms);
         }
         else if (type == "Oscilloscope" || type == "OpticalSpectrumAnalyzer")
         {

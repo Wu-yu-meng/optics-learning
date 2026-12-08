@@ -6,6 +6,7 @@
 #include "communication/messages/EPCSettingsMessage.hpp"
 #include <chrono>
 #include <functional>
+#include <iostream>
 #include <stdexcept>
 #include <thread>
 #include <utility>
@@ -16,6 +17,7 @@ OpticalCavity::OpticalCavity(Channel<CavityMessage> &cavity_channel, Channel<UIM
       m_random_search(config),
       m_feedback_enabled(static_cast<int>(config.config_["random_search"]["enabled"]) != 0)
 {
+    m_timings.configure(config.config_["profiling"]);
 }
 
 void OpticalCavity::run()
@@ -24,7 +26,13 @@ void OpticalCavity::run()
     while (!m_stopped)
     {
 
+        const bool was_running = m_running;
+        const std::chrono::steady_clock::time_point command_started = std::chrono::steady_clock::now();
         apply_command();//处理UI的指令
+        if (was_running || m_running)
+        {
+            m_timings.add("commands",command_started,std::chrono::steady_clock::now());
+        }
         if (m_stopped)
         {
             break;
@@ -39,6 +47,7 @@ void OpticalCavity::run()
         }
     }
     m_publisher.publish(std::make_shared<CavityStoppedMessage>());
+    m_timings.flush();
 }
 
 void OpticalCavity::stop()
@@ -48,6 +57,11 @@ void OpticalCavity::stop()
 
 void OpticalCavity::set_running(bool running)
 {
+    m_previous_round_started = {};//暂停或重新开始时，不把人工等待算入帧间隔。
+    if (!running)
+    {
+        m_timings.flush();
+    }
     m_running = running;
 }
 
@@ -56,7 +70,7 @@ void OpticalCavity::request_observations()
     m_observations_requested = true;
 }
 
-void OpticalCavity::publish_observations()
+void OpticalCavity::publish_observations(std::chrono::steady_clock::time_point calculation_started)
 {
     for (Observation &observation : m_observations)
     {
@@ -67,8 +81,15 @@ void OpticalCavity::publish_observations()
             continue;
         }
 
+        const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
         cv::Mat image = observation.instrument_ptr->measure(m_loop,source->second);
-        m_publisher.publish(std::make_shared<InstrumentFrameMessage>(observation.my_name,observation.instrument_ptr->name(),observation.source,m_loop,std::move(image)));
+        const std::chrono::steady_clock::time_point measured = std::chrono::steady_clock::now();
+        m_publisher.publish(std::make_shared<InstrumentFrameMessage>(observation.my_name,observation.instrument_ptr->name(),observation.source,m_loop,std::move(image),calculation_started));
+        if (m_timings.enabled())
+        {
+            m_timings.add("observation." + observation.my_name + ".render",started,measured);
+            m_timings.add("observation." + observation.my_name + ".publish",measured,std::chrono::steady_clock::now());
+        }
     }
     m_observations_requested = false;
 }
@@ -154,9 +175,23 @@ void OpticalCavity::apply_command()
 // 腔内光运行一次
 void OpticalCavity::run_once()
 {
+    const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+    if (m_previous_round_started != std::chrono::steady_clock::time_point{})
+    {
+        m_timings.add("round_interval",m_previous_round_started,started);
+    }
+    m_previous_round_started = started;
     calculate_once();
-    publish_observations();
+    const std::chrono::steady_clock::time_point calculated = std::chrono::steady_clock::now();
+    publish_observations(started);
+    const std::chrono::steady_clock::time_point observed = std::chrono::steady_clock::now();
     apply_feedback();
+    const std::chrono::steady_clock::time_point finished = std::chrono::steady_clock::now();
+    m_timings.add("calculation",started,calculated);
+    m_timings.add("observations",calculated,observed);
+    m_timings.add("feedback",observed,finished);
+    m_timings.add("total",started,finished);
+    m_timings.finish_sample(m_loop);
 }
 
 void OpticalCavity::calculate_once()
@@ -165,6 +200,7 @@ void OpticalCavity::calculate_once()
     //按照顺序开始
     for (const auto &element : m_elements)
     {
+        const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
         //构建输入光场
         OpticalInputs optical_inputs;
         for (const auto &connection : element.connections)
@@ -173,12 +209,20 @@ void OpticalCavity::calculate_once()
         }
 
         //得到输出光场
+        const std::chrono::steady_clock::time_point prepared = std::chrono::steady_clock::now();
         OpticalOutputs optical_outputs = element.element_ptr->propagate(optical_inputs);
+        const std::chrono::steady_clock::time_point propagated = std::chrono::steady_clock::now();
 
         //放入m_optical_field_map
         for (OpticalOutputs::value_type &optical_output : optical_outputs)
         {
             m_optical_field_map.insert_or_assign(element.my_name + "-" + optical_output.first,std::move(optical_output.second));
+        }
+        if (m_timings.enabled())
+        {
+            m_timings.add("element." + element.my_name + ".inputs",started,prepared);
+            m_timings.add("element." + element.my_name + ".propagate",prepared,propagated);
+            m_timings.add("element." + element.my_name + ".cache",propagated,std::chrono::steady_clock::now());
         }
     }
     

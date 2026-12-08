@@ -3,6 +3,7 @@
 #include "communication/UIMessage.hpp"
 #include "communication/CavityMessage.hpp"
 #include "algorithm/RandomSearch.hpp"
+#include "profiling/TimingRecorder.hpp"
 #include <opencv2/core.hpp>
 #include <string>
 #include <unordered_map>
@@ -16,7 +17,9 @@ public:
     UIManager(const std::string &config_path,Channel<UIMessage> &ui_channel,Channel<CavityMessage> &cavity_channel);
     void run();//主线程中处理窗口、滑动条和按键
 
-    void set_image(const std::string &instrument_name,const std::string &window_name,const cv::Mat &image);//由画面消息更新图片
+    void set_image(const std::string &instrument_name,const std::string &window_name,const cv::Mat &image,
+                   std::chrono::steady_clock::time_point published_at,
+                   std::chrono::steady_clock::time_point calculation_started,size_t loop_count);//由画面消息更新图片
     void report_result(bool success,const std::string &reason);//显示指令执行结果
     void set_epc_settings(const std::vector<random_search::EPCSetting> &epc_settings);//同步计算线程自动调整后的EPC滑动条
     void report_feedback(size_t loop_count,bool is_locked,const std::vector<random_search::EPCSetting> &measured_epc_settings);//显示旧设置的判据结果
@@ -34,6 +37,11 @@ private:
         std::string window_id;//OpenCV内部使用英文窗口标识
         std::string window_name;//显示标题
         cv::Mat image;//保存该仪器最新的一帧
+        bool frame_pending = false;//本轮UI收到新画面，等待事件处理结束后计时
+        std::chrono::steady_clock::time_point published_at{};
+        std::chrono::steady_clock::time_point calculation_started{};
+        std::chrono::steady_clock::time_point previous_frame_presented{};
+        size_t loop_count = 0;
     };
     std::unordered_map<std::string,Window> m_windows;//配置中的仪器名称对应窗口
 
@@ -52,4 +60,5 @@ private:
     bool m_running = false;//UI请求的连续运行状态
     bool m_stop_requested = false;//已发送终止指令，等待计算线程结束
     bool m_stopped = false;//计算线程已经结束
+    TimingRecorder m_timings{"UI"};//UI线程与帧延迟分开于计算线程统计
 };
