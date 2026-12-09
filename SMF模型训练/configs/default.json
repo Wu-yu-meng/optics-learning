@@ -1,0 +1,39 @@
+{
+    "seed": 43,
+    "teacher": {
+        "backend": "tensorrt",
+        "python": "../build/tensorrt-venv/bin/python",
+        "simulation_config": "../锁模激光学习/仿真/AutomaticModeLocked/config/config.json",
+        "element_name": "smf1",
+        "model_path": null,
+        "sample_size": 65536,
+        "sample_stride_fs": 5.0,
+        "parameter_sets": [
+            {}
+        ],
+        "openvino_device": "CPU"
+    },
+    "data": {
+        "directory": "artifacts/dataset_1000",
+        "train_size": 1000,
+        "validation_size": 100,
+        "test_size": 100,
+        "rollout_steps": 4,
+        "peak_power_w": [
+            0.1,
+            100.0
+        ],
+        "pulse_fwhm_fs": [
+            150.0,
+            2000.0
+        ],
+        "bandwidth_thz": [
+            0.05,
+            3.0
+        ],
+        "chirp": [
+            -2.0,
+            2.0
+        ]
+    }
+}

@@ -1,0 +1,97 @@
+diff --git a/neuralop/training/trainer.py b/neuralop/training/trainer.py
+index 8520129..1497f47 100644
+--- a/neuralop/training/trainer.py
++++ b/neuralop/training/trainer.py
+@@ -67,6 +67,9 @@ class Trainer:
+         log_output: bool = False,
+         use_distributed: bool = False,
+         verbose: bool = False,
++        gradient_clip_norm: float = None,
++        check_finite: bool = False,
++        autoregressive_steps: int = 1,
+     ):
+         """ """
+ 
+@@ -91,6 +94,12 @@ class Trainer:
+                 self.autocast_device_type = "cpu"
+         self.mixed_precision = mixed_precision
+         self.data_processor = data_processor
++        #SMF: optional controls; upstream behavior is unchanged by default.
++        self.gradient_clip_norm = gradient_clip_norm
++        self.check_finite = check_finite
++        self.autoregressive_steps = autoregressive_steps
++        if autoregressive_steps > 1 and data_processor is None:
++            raise ValueError("Autoregressive training requires a DataProcessor")
+ 
+         # Track starting epoch for checkpointing/resuming
+         self.start_epoch = 0
+@@ -226,6 +235,7 @@ class Trainer:
+                 f"         on resolutions {[name for name in test_loaders]}.")
+             sys.stdout.flush()
+ 
++        epoch_metrics = {}
+         for epoch in range(self.start_epoch, self.n_epochs):
+             (
+                 train_err,
+@@ -295,7 +305,15 @@ class Trainer:
+ 
+         for idx, sample in enumerate(train_loader):
+             loss = self.train_one_batch(idx, sample, training_loss)
++            if self.check_finite and not torch.isfinite(loss).all():
++                raise FloatingPointError(f"Non-finite loss at epoch={epoch}, batch={idx}; optimizer was not updated")
+             loss.backward()
++            if self.gradient_clip_norm is not None or self.check_finite:
++                torch.nn.utils.clip_grad_norm_(
++                    self.model.parameters(),
++                    max_norm=self.gradient_clip_norm if self.gradient_clip_norm is not None else float("inf"),
++                    error_if_nonfinite=self.check_finite,
++                )
+             self.optimizer.step()
+ 
+             train_err += loss.item()
+@@ -504,6 +522,16 @@ class Trainer:
+         self.optimizer.zero_grad(set_to_none=True)
+         if self.regularizer:
+             self.regularizer.reset()
++        if self.autoregressive_steps > 1:
++            #Reuse the upstream autoregressive loop, retaining the graph in training.
++            with torch.autocast(device_type=self.autocast_device_type, enabled=self.mixed_precision):
++                losses, _ = self.eval_one_batch_autoreg(
++                    sample, {"training": training_loss}, max_steps=self.autoregressive_steps
++                )
++            loss = losses["training"]
++            if self.regularizer:
++                loss = loss + self.regularizer.loss
++            return loss
+         if self.data_processor is not None:
+             sample = self.data_processor.preprocess(sample)
+         else:
+@@ -579,6 +607,8 @@ class Trainer:
+ 
+         for loss_name, loss in eval_losses.items():
+             val_loss = loss(out, **sample)
++            if self.check_finite and not torch.isfinite(val_loss).all():
++                raise FloatingPointError(f"Non-finite evaluation loss: {loss_name}")
+             eval_step_losses[loss_name] = val_loss
+ 
+         if return_output:
+@@ -658,6 +688,8 @@ class Trainer:
+ 
+             for loss_name, loss in eval_losses.items():
+                 step_loss = loss(out, **sample)
++                if self.check_finite and not torch.isfinite(step_loss).all():
++                    raise FloatingPointError(f"Non-finite autoregressive loss: {loss_name}, step={t}")
+                 eval_step_losses[loss_name] += step_loss
+ 
+             t += 1
+@@ -788,8 +820,8 @@ class Trainer:
+         )
+ 
+         if resume_epoch is not None:
+-            if resume_epoch > self.start_epoch:
+-                self.start_epoch = resume_epoch
++            if resume_epoch + 1 > self.start_epoch:
++                self.start_epoch = resume_epoch + 1
+                 if self.verbose:
+                     print(f"Trainer resuming from epoch {resume_epoch}")
+ 

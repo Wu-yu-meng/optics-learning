@@ -1,0 +1,3 @@
+#PyTorch及本目录的官方源码按README单独安装，不从PyPI覆盖本地修改。
+numpy==1.26.4
+pytest==8.3.5
