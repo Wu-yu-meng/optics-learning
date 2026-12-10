@@ -2,9 +2,11 @@
 #include "json/ReJson.hpp"
 #include "communication/messages/SetEPCPhaseMessage.hpp"
 #include "communication/messages/AutoSizeMessage.hpp"
+#include "communication/messages/PowerViewMessage.hpp"
 #include "communication/messages/SetRunningMessage.hpp"
 #include "communication/messages/SingleStepMessage.hpp"
 #include "communication/messages/StopMessage.hpp"
+#include "instrument/OpticalPowerPlot.hpp"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -26,6 +28,9 @@ UIManager::UIManager(const std::string &config_path,Channel<UIMessage> &ui_chann
     {
         const std::string instrument_name = static_cast<std::string>(instrument_config["name"]);
         Window window;
+        window.manager = this;
+        window.instrument_name = instrument_name;
+        window.power_view = static_cast<std::string>(instrument_config["type"]) == "VirtualOpticalPowerVisualizer";
         window.window_id = "Instrument" + std::to_string(window_index++);
         window.window_name = instrument_name;
         window.image = cv::Mat(720,1280,CV_8UC3,cv::Scalar(28,28,28));
@@ -34,7 +39,15 @@ UIManager::UIManager(const std::string &config_path,Channel<UIMessage> &ui_chann
         cv::resizeWindow(window.window_id,960,540);
         cv::setWindowTitle(window.window_id,window.window_name);
         cv::imshow(window.window_id,window.image);
-        m_windows.emplace(instrument_name,std::move(window));
+        Window &created = m_windows.emplace(instrument_name,std::move(window)).first->second;
+        if (created.power_view)
+        {
+            cv::setMouseCallback(created.window_id,[](int event,int x,int y,int flags,void *data)
+            {
+                Window &target = *static_cast<Window *>(data);
+                target.manager->handle_mouse(target,event,x,y,flags);
+            },&created);
+        }
     }
 
     cv::namedWindow(m_control_window,cv::WINDOW_NORMAL);
@@ -257,6 +270,47 @@ void UIManager::request_stop()
 {
     m_publisher.publish(std::make_shared<StopMessage>());
     m_stop_requested = true;
+}
+
+void UIManager::handle_mouse(Window &window,int event,int x,int y,int)
+{
+    if (m_stop_requested || m_stopped || event != cv::EVENT_LBUTTONDOWN)
+    {
+        return;
+    }
+    using namespace optical_power_plot;
+    using Operation = PowerViewMessage::Operation;
+    //观察窗只使用独立按钮，不接管Qt原生的滚轮、拖动和右键操作。
+    if (y >= button_top && y < button_top + button_height && x >= left)
+    {
+        const int index = (x - left) / button_stride;
+        if (index < static_cast<int>(button_labels.size()) && (x - left) % button_stride < button_width)
+        {
+            if (index < 2 || index == 4 || index == 5)
+            {
+                m_publisher.publish(std::make_shared<PowerViewMessage>(window.instrument_name,
+                    index < 2 ? Operation::ZoomTime : Operation::ZoomPower,index % 2 == 0 ? 2.0 : 0.5,0.5));
+            }
+            else if (index == 2 || index == 3)
+            {
+                m_publisher.publish(std::make_shared<PowerViewMessage>(window.instrument_name,Operation::Pan,
+                    index == 2 ? -0.2 : 0.2,0.0));
+            }
+            else if (index == 6 || index == 7)
+            {
+                m_publisher.publish(std::make_shared<PowerViewMessage>(window.instrument_name,Operation::Pan,
+                    0.0,index == 6 ? 0.2 : -0.2));
+            }
+            else if (index == 8)
+            {
+                m_publisher.publish(std::make_shared<AutoSizeMessage>(window.instrument_name));
+            }
+            else
+            {
+                m_publisher.publish(std::make_shared<PowerViewMessage>(window.instrument_name,Operation::Reset));
+            }
+        }
+    }
 }
 
 void UIManager::handle_key(int key)

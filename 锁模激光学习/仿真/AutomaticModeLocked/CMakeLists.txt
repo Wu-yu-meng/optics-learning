@@ -11,7 +11,7 @@ find_program(SMF_EXPORT_PYTHON NAMES python3 HINTS
     "${CMAKE_CURRENT_SOURCE_DIR}/../../../build/smf-export-venv/bin" REQUIRED)
 include(tools/smf_tensorrt/TensorRT.cmake)
 
-file(GLOB_RECURSE AutomaticModeLocked_src ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/*.c)
+file(GLOB_RECURSE AutomaticModeLocked_src CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/*.c)
 if(NOT SMF_ENABLE_TENSORRT)
     list(FILTER AutomaticModeLocked_src EXCLUDE REGEX "/SMFTensorRT.cpp$")
 endif()

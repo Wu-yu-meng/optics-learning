@@ -32,6 +32,14 @@
 
 目前可配置的仪器是 `VirtualOpticalPowerVisualizer`。`Oscilloscope` 和 `OpticalSpectrumAnalyzer` 的测量功能仍待实现。
 
+光功率仪的观察窗操作（运行和暂停时均可使用）：
+
+- `Time -/+`按钮按画面中心扩大、缩小时间跨度；`T left/right`向更早、更晚的时间移动，每次移动当前时间跨度的20%。
+- `Power -/+`按钮按纵轴中心扩大、缩小功率跨度；`Y up/down`向更高、更低的功率范围移动，每次移动当前功率跨度的20%。
+- AUTO按钮或A根据当前时间窗重新调整功率量程，之后保持该量程；RESET按钮恢复一个完整采样窗口并重新AUTO。观察窗不绑定滚轮、拖动、右键或新增快捷键，避免和Qt原生交互冲突。
+- 时间窗最多显示64个周期，最小为两个采样间隔。超出原始窗口时，周期性重复当前光场；周期是`sample_size*sample_stride`，拼接边界用棕橙色竖向虚线标记。这是显示拼接，不代表额外的传播或历史记录。
+- 顶部的峰值和`Window energy`始终取原始单个采样窗口，重复显示不会增加测量能量或影响反馈算法。
+
 SMF的ONNX和OpenVINO快速验证：
 
 将`basic_config.SMF.backend`设为`openvino`，整根SMF的分段FFT色散和Kerr在一次推理中完成。时域和接口使用FP16，频谱运算使用FP32。启动时自动按当前参数和采样网格检查模型，不匹配则重新导出，匹配则复用。具体命令、数值比较与精度说明见[导出工具说明](tools/smf_openvino/README.md)。设为`fft`可恢复原有计算路径。

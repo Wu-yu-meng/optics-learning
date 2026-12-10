@@ -39,7 +39,7 @@
             "name": "smf1",
             "type": "SMF",
             "parameters": {
-                "gamma_per_w_m": 0.013,
+                "gamma_per_w_m": 0.0013,
                 "length_m": 5.0,
                 "beta2_ps2_per_km": -21.7
             },
@@ -52,7 +52,7 @@
             "type": "EDF",
             "parameters": {
                 "g_0_per_m": 0.4,
-                "saturation_energy_pj": 100.0,
+                "saturation_energy_pj": 1000.0,
                 "gain_recovery_time_s": 5.0e-6,
                 "length_m": 1.0,
                 "gain_bandwidth_thz": 4.0,

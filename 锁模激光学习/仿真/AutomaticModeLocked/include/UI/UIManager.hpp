@@ -34,6 +34,9 @@ private:
 
     struct Window
     {
+        UIManager *manager = nullptr;//鼠标回调只在UI线程使用。
+        std::string instrument_name;//发给计算线程的仪器名称。
+        bool power_view = false;//仅光功率仪启用观察窗交互。
         std::string window_id;//OpenCV内部使用英文窗口标识
         std::string window_name;//显示标题
         cv::Mat image;//保存该仪器最新的一帧
@@ -43,6 +46,7 @@ private:
         std::chrono::steady_clock::time_point previous_frame_presented{};
         size_t loop_count = 0;
     };
+    void handle_mouse(Window &window,int event,int x,int y,int flags);//画面中的按钮点击转化为观察窗指令。
     std::unordered_map<std::string,Window> m_windows;//配置中的仪器名称对应窗口
 
     struct EPCControl
