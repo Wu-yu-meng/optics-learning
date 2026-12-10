@@ -1,4 +1,4 @@
-# CPU EDF优化与对照
+# CPU EDF优化
 
 EDF仍使用CPU双精度和完整N点FFT，SMF后端、光路和配置参数不变。
 
@@ -10,14 +10,7 @@ EDF仍使用CPU双精度和完整N点FFT，SMF后端、光路和配置参数不�
 
 `profiling.enabled`开启时，Builder将现有配置传给EDF，输出`[Timing][EDF.edf1]`。包含缓存准备、输入转换与能量、增益更新、正FFT、增益频谱、高斯随机数、噪声整形与能量、噪声归一化与叠加、逆FFT、输出转换和总耗时。首次调用包含缓存生成，后续自动复用。
 
-纯EDF对照，不运行SMF或实验设备：
-
-```bash
-cmake --build build/workspace --target EDFBenchmark -j 8
-build/workspace/AutomaticModeLocked/EDFBenchmark 锁模激光学习/仿真/AutomaticModeLocked/config/config.json 10
-```
-
-`EDFReference`是优化前的实现，仅编译进对照程序，不参与光学腔运行。对照覆盖静态/动态增益、噪声开/关、奇数点网格、采样数及采样间隔变化、连续20次传播、噪声总能量和种子重置。
+临时性能对照程序及优化前的专用参考实现已删除。日常观察EDF各环节耗时，可使用上面的 `profiling.enabled` 配置。以下保留此前的验证结果。
 
 本机2026-12-08、Release构建、524288点、原配置参数、预热后10次对照：
 

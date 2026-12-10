@@ -9,7 +9,7 @@ SMF的完整分步傅里叶计算图使用TensorRT在CUDA:0上执行。保留原
 ```bash
 python3 锁模激光学习/仿真/AutomaticModeLocked/tools/smf_tensorrt/install_dependencies.py
 cmake -S 锁模激光学习/仿真 -B build/tensorrt-check -DCMAKE_BUILD_TYPE=Release -DSMF_ENABLE_TENSORRT=ON
-cmake --build build/tensorrt-check --target AutomaticModeLocked SMFTensorRTBenchmark CavityBenchmark -j 8
+cmake --build build/tensorrt-check --target AutomaticModeLocked -j 8
 ```
 
 依赖放在`build/tensorrt-venv`和`build/deps/tensorrt`中，系统Python不变。安装需要下载较大的NVIDIA运行库；Python环境继承本机已有的OpenVINO，导出器复用其FFT/Kerr图生成代码。其他机器也需要可用的NVIDIA驱动，以及项目原有的OpenVINO、Eigen和OpenCV依赖。
@@ -36,13 +36,7 @@ build/tensorrt-venv/bin/python 锁模激光学习/仿真/AutomaticModeLocked/too
 
 验证包含初始高斯脉冲、200W高斯脉冲和位于周期边界的啁啾脉冲，对比双精度FFT基准，记录复光场误差和能量误差。`--sample-size N --output-dir build/trt-grid-check`可验证其他长度，不改变正式配置。
 
-C++端到端比较：
-
-```bash
-build/tensorrt-check/AutomaticModeLocked/SMFTensorRTBenchmark 锁模激光学习/仿真/AutomaticModeLocked/config/config.json 10 --openvino
-```
-
-计时包含打包、GPU上传、同步等待完整推理、下载和输出重组，排除首次引擎构建。比较时应暂停其他仿真。`profiling`开启时输出`pack`、`infer_and_transfer`、`unpack`和`total`；`infer_and_transfer`包含真实GPU完成时间。
+临时C++性能对照程序已删除。日常测速开启仿真的 `profiling`，输出`pack`、`infer_and_transfer`、`unpack`和`total`；`infer_and_transfer`包含GPU上传、同步等待完整推理、下载和真实GPU完成时间，不包含首次引擎构建。
 
 这只加速SMF，EDF、其他器件和UI仍使用原来的CPU路径；SMF的加速倍数不等于整腔加速倍数。FP16是数值近似，多圈非线性演化可能逐渐偏离双精度轨迹，仍需检查目标动力学和网格收敛性。
 

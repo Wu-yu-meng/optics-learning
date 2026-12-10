@@ -34,9 +34,9 @@
 
 光功率仪的观察窗操作（运行和暂停时均可使用）：
 
-- `Time -/+`按钮按画面中心扩大、缩小时间跨度；`T left/right`向更早、更晚的时间移动，每次移动当前时间跨度的20%。
-- `Power -/+`按钮按纵轴中心扩大、缩小功率跨度；`Y up/down`向更高、更低的功率范围移动，每次移动当前功率跨度的20%。
-- AUTO按钮或A根据当前时间窗重新调整功率量程，之后保持该量程；RESET按钮恢复一个完整采样窗口并重新AUTO。观察窗不绑定滚轮、拖动、右键或新增快捷键，避免和Qt原生交互冲突。
+- `Time -/+`按钮按画面中心扩大、缩小时间跨度；`Power -/+`按钮按纵轴中心扩大、缩小功率跨度。
+- 在绘图区按住鼠标左键拖动波形，左右移动时间窗，上下移动功率范围；原有`T left/right`、`Y up/down`按钮改为鼠标平移。
+- AUTO按钮或A根据当前时间窗重新调整功率量程，之后保持该量程；RESET按钮恢复一个完整采样窗口并重新AUTO。缩放不绑定滚轮、右键或新增快捷键。
 - 时间窗最多显示64个周期，最小为两个采样间隔。超出原始窗口时，周期性重复当前光场；周期是`sample_size*sample_stride`，拼接边界用棕橙色竖向虚线标记。这是显示拼接，不代表额外的传播或历史记录。
 - 顶部的峰值和`Window energy`始终取原始单个采样窗口，重复显示不会增加测量能量或影响反馈算法。
 
@@ -46,11 +46,11 @@ SMF的ONNX和OpenVINO快速验证：
 
 SMF的TensorRT部署版本：
 
-当前`basic_config.SMF.backend`设为`tensorrt`，使用RTX GPU执行整根SMF的FFT/IFFT和Kerr图；模型按配置自动构建并缓存。当前验证网格为65536点。OpenVINO版本保留。安装、编译和纯仿真比较命令见[TensorRT部署说明](tools/smf_tensorrt/README.md)。
+当前`basic_config.SMF.backend`设为`tensorrt`，使用RTX GPU执行整根SMF的FFT/IFFT和Kerr图；模型按配置自动构建并缓存。当前验证网格为65536点。OpenVINO版本保留。安装、编译和模型验证命令见[TensorRT部署说明](tools/smf_tensorrt/README.md)。
 
 EDF动态增益的快速验证：
 
-EDF现使用[CPU优化版本](tools/edf_cpu/README.md)：保留双精度与完整采样窗口，合并信号和噪声的逆FFT，缓存固定频谱、复用缓冲区，并行处理逐点计算。`profiling`开启时增加`[Timing][EDF.edf1]`分项日志；`EDFBenchmark`可与优化前的固定种子实现对照。
+EDF现使用[CPU优化版本](tools/edf_cpu/README.md)：保留双精度与完整采样窗口，合并信号和噪声的逆FFT，缓存固定频谱、复用缓冲区，并行处理逐点计算。`profiling`开启时增加`[Timing][EDF.edf1]`分项日志。
 
 EDF参数中的 `gain_recovery_time_s` 为无信号时的增益恢复时间，单位s；设为0或不配置时，恢复原来的逐圈饱和增益。`basic_config.round_trip_time_s` 是一次 `propagate` 对应的物理往返时间，与UI帧率、时间窗口和时间采样步长无关。当前按5m SMF加1m EDF、群折射率约1.468，取一圈约29.4ns。
 

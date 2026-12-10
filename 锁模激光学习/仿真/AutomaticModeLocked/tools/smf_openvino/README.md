@@ -8,7 +8,7 @@
 
 启动仿真时Builder会自动执行导出脚本的`--ensure`模式：模型文件缺失，或者SMF参数、分段长度、采样数、采样步长、导出脚本发生变化时，重新生成ONNX和OpenVINO IR；全部匹配则复用已有文件。修改EPC相位、输入脉冲幅度等不影响SMF传播算子的设置，不会触发重新导出。
 
-检查只在启动时执行一次，之后每圈只调用推理，不重复导出和编译。运行期间不热切换光场网格，修改配置后重新启动即可。`SMFBenchmark`也会先自动准备模型。
+检查只在启动时执行一次，之后每圈只调用推理，不重复导出和编译。运行期间不热切换光场网格，修改配置后重新启动即可。
 
 CMake优先选择仓库`build/smf-export-venv/bin/python3`，也可通过`-DSMF_EXPORT_PYTHON=/路径/python3`指定已有的Python环境。环境需能够导入NumPy、ONNX和OpenVINO。
 
@@ -27,9 +27,9 @@ build/smf-export-venv/bin/python "锁模激光学习/仿真/AutomaticModeLocked/
 ## 编译和运行
 
 ```bash
-cmake -S "锁模激光学习/仿真" -B build/workspace -DCMAKE_BUILD_TYPE=Release
-cmake --build build/workspace --target AutomaticModeLocked -j 4
-./build/workspace/AutomaticModeLocked/AutomaticModeLocked
+cmake -S . -B build/workspace-root -DCMAKE_BUILD_TYPE=Release
+cmake --build build/workspace-root --target AutomaticModeLocked -j 4
+./build/workspace-root/bin/AutomaticModeLocked
 ```
 
 `basic_config.SMF.backend`设为`openvino`使用新路径，设为`fft`恢复原路径。`openvino_model_directory`相对于配置文件所在目录，`openvino_device`默认使用`CPU`。修改后重新启动程序。
@@ -44,26 +44,11 @@ build/smf-export-venv/bin/python "锁模激光学习/仿真/AutomaticModeLocked/
 
 正式网格的验证直接去掉`--sample-size`和`--output-dir`，保留`--validate`。验证只执行单根SMF，不启动腔、UI或实验设备。比较初始高斯、200W高斯，以及带啁啾和不同偏振相位的跨边界脉冲，打印复光场相对L2误差、能量相对误差和预热后的推理耗时。耗时包含OpenVINO输入复制，不包含Python打包和输出重组；NumPy FFT的耗时只能作为参考，不能等同于原C++的耗时。`within_5_percent`仅表示这些单次传播误差均不超过5%，不能据此确认多圈锁模动力学一致。
 
-实际C++路径的对比使用`SMFBenchmark`，参数为预热后的计时次数，默认1次。读取当前配置和初始光场，包含数据打包、推理与输出重组，只执行单根SMF，不启动UI或实验设备：
-
-```bash
-cmake --build build/workspace --target SMFBenchmark -j 4
-./build/workspace/AutomaticModeLocked/SMFBenchmark 3
-```
-
 ## 整圈分项测速
 
 配置根节点可添加`"profiling": {"enabled": true}`，输出每圈的器件传播、光场缓存、仪器图片生成、消息发布和反馈耗时。SMF还会单独输出输入打包、推理、输出重组的时间。未配置时不输出计时日志。
 
-`CavityBenchmark`直接执行真实的`run_once()`，包含器件计算、测量、画图和消息发布，不创建UI或连接实验设备；首圈预热，后续统计逐圈演化。以下命令使用独立构建目录，避免替换正在运行的程序：
-
-```bash
-cmake -S "锁模激光学习/仿真" -B build/cavity-profile -DCMAKE_BUILD_TYPE=Release
-cmake --build build/cavity-profile --target CavityBenchmark AutomaticModeLocked -j 4
-./build/cavity-profile/AutomaticModeLocked/CavityBenchmark "锁模激光学习/仿真/AutomaticModeLocked/config/config.json" 3 --render-fixtures
-```
-
-`--render-fixtures`另测高斯、密集噪声和单采样点尖峰的绘图耗时，并检查尖峰仍然显示。这些压力测试数据不注入腔内。整圈测试不包含Qt显示窗口的耗时，不能直接视为GUI端到端帧率。
+临时C++性能对照程序已删除，日常测速使用仿真的 `profiling` 日志。以下保留此前对高斯、密集噪声和单采样点尖峰等数据的验证结果。
 
 163,840点实测发现，原光功率图绘制全部采样点：高斯图约66ms，密集噪声图约806ms，而数值功率测量不足1ms。已改为每个像素列保留首尾和最小、最大值，并按原始采样先后连接，每条曲线最多约4524个绘图点。光场、数值测量、峰值、能量和反馈仍使用完整数据。
 

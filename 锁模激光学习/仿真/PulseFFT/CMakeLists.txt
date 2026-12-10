@@ -11,16 +11,20 @@ target_include_directories(${project_name}_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR
 target_link_libraries(${project_name}_lib PUBLIC time_lib)
 
 
-add_executable(Pluse pluse.cpp)
-target_link_libraries(Pluse PRIVATE
-    ${project_name}_lib
-    img_viz_lib
-    foxglove_viz
-)
+#演示程序按需构建，日常调试时不加入启动目标列表。
+option(OPTICS_BUILD_EXAMPLES "Build the pulse and FFT examples" OFF)
+if(OPTICS_BUILD_EXAMPLES)
+    add_executable(Pluse pluse.cpp)
+    target_link_libraries(Pluse PRIVATE
+        ${project_name}_lib
+        img_viz_lib
+        foxglove_viz
+    )
 
-add_executable(FFT fft.cpp)
-target_link_libraries(FFT PRIVATE
-    ${project_name}_lib
-    img_viz_lib
-    foxglove_viz
-)
+    add_executable(FFT fft.cpp)
+    target_link_libraries(FFT PRIVATE
+        ${project_name}_lib
+        img_viz_lib
+        foxglove_viz
+    )
+endif()

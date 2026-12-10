@@ -312,7 +312,7 @@ cv::Mat VirtualOpticalPowerVisualizer::measure(size_t loop_count, const OpticalF
     cv::putText(image, cv::format("Y: [%.*g, %.*g] W", power_precision, m_y_axis_min_w, power_precision, m_y_axis_min_w + y_axis_span_w), {600, 692}, cv::FONT_HERSHEY_SIMPLEX, 0.43, foreground, 1, cv::LINE_AA);
     cv::line(image,{1000,687},{1030,687},boundary_color,1,cv::LINE_AA);
     cv::putText(image,"Tile boundary",{1040,692},cv::FONT_HERSHEY_SIMPLEX,0.43,foreground,1,cv::LINE_AA);
-    cv::putText(image,"T left/right: shift time window | Y up/down: shift power range | AUTO: fit | RESET: full window",{left,715},cv::FONT_HERSHEY_SIMPLEX,0.38,foreground,1,cv::LINE_AA);
+    cv::putText(image,"Left drag: pan time/power | Time/Power -/+: zoom | AUTO: fit | RESET: full window",{left,715},cv::FONT_HERSHEY_SIMPLEX,0.38,foreground,1,cv::LINE_AA);
 
     //返回图像，由外部可视化管理器负责显示和处理按键。
     const TimingRecorder::Clock::time_point finished = TimingRecorder::Clock::now();

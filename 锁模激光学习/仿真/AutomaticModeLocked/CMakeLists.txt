@@ -48,19 +48,3 @@ target_link_libraries(${project_name} PRIVATE
     opencv_highgui
     Threads::Threads
 )
-
-#单根SMF的纯仿真数值和耗时比较，不连接实验设备。
-add_executable(SMFBenchmark tools/smf_openvino/benchmark.cpp)
-target_link_libraries(SMFBenchmark PRIVATE ${project_name}_lib)
-
-add_executable(CavityBenchmark tools/smf_openvino/cavity_benchmark.cpp)
-target_link_libraries(CavityBenchmark PRIVATE ${project_name}_lib)
-
-#CPU EDF优化前后的固定随机种子对照，不运行SMF或实验设备。
-add_executable(EDFBenchmark tools/edf_cpu/benchmark.cpp tools/edf_cpu/EDFReference.cpp)
-target_link_libraries(EDFBenchmark PRIVATE ${project_name}_lib)
-
-if(SMF_ENABLE_TENSORRT)
-    add_executable(SMFTensorRTBenchmark tools/smf_tensorrt/benchmark.cpp)
-    target_link_libraries(SMFTensorRTBenchmark PRIVATE ${project_name}_lib)
-endif()

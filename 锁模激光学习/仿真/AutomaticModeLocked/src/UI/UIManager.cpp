@@ -272,36 +272,58 @@ void UIManager::request_stop()
     m_stop_requested = true;
 }
 
-void UIManager::handle_mouse(Window &window,int event,int x,int y,int)
+void UIManager::handle_mouse(Window &window,int event,int x,int y,int flags)
 {
-    if (m_stop_requested || m_stopped || event != cv::EVENT_LBUTTONDOWN)
+    if (m_stop_requested || m_stopped)
     {
         return;
     }
     using namespace optical_power_plot;
     using Operation = PowerViewMessage::Operation;
-    //观察窗只使用独立按钮，不接管Qt原生的滚轮、拖动和右键操作。
+    if (event == cv::EVENT_LBUTTONUP)
+    {
+        window.dragging = false;
+        return;
+    }
+    if (event == cv::EVENT_MOUSEMOVE && window.dragging)
+    {
+        if ((flags & cv::EVENT_FLAG_LBUTTON) == 0)
+        {
+            window.dragging = false;
+            return;
+        }
+        const double time_fraction = -static_cast<double>(x - window.previous_mouse.x) / (right - left);
+        const double power_fraction = static_cast<double>(y - window.previous_mouse.y) / (bottom - top);
+        window.previous_mouse = {x,y};
+        if (time_fraction != 0.0 || power_fraction != 0.0)
+        {
+            m_publisher.publish(std::make_shared<PowerViewMessage>(window.instrument_name,Operation::Pan,time_fraction,power_fraction));
+        }
+        return;
+    }
+    if (event != cv::EVENT_LBUTTONDOWN)
+    {
+        return;
+    }
+    if (x >= left && x <= right && y >= top && y <= bottom)
+    {
+        window.dragging = true;
+        window.previous_mouse = {x,y};
+        return;
+    }
+
+    //缩放只使用按钮，不绑定滚轮和右键。
     if (y >= button_top && y < button_top + button_height && x >= left)
     {
         const int index = (x - left) / button_stride;
         if (index < static_cast<int>(button_labels.size()) && (x - left) % button_stride < button_width)
         {
-            if (index < 2 || index == 4 || index == 5)
+            if (index < 4)
             {
                 m_publisher.publish(std::make_shared<PowerViewMessage>(window.instrument_name,
                     index < 2 ? Operation::ZoomTime : Operation::ZoomPower,index % 2 == 0 ? 2.0 : 0.5,0.5));
             }
-            else if (index == 2 || index == 3)
-            {
-                m_publisher.publish(std::make_shared<PowerViewMessage>(window.instrument_name,Operation::Pan,
-                    index == 2 ? -0.2 : 0.2,0.0));
-            }
-            else if (index == 6 || index == 7)
-            {
-                m_publisher.publish(std::make_shared<PowerViewMessage>(window.instrument_name,Operation::Pan,
-                    0.0,index == 6 ? 0.2 : -0.2));
-            }
-            else if (index == 8)
+            else if (index == 4)
             {
                 m_publisher.publish(std::make_shared<AutoSizeMessage>(window.instrument_name));
             }
