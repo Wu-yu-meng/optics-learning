@@ -105,7 +105,8 @@
                 "responsivity_a_per_w": 0.95,
                 "load_resistance_ohm": 50.0,
                 "junction_capacitance_f": 2.4e-12,
-                "response_time_scale": 1.0,
+                
+                "response_time_scale": 0.5,
                 "backend": "empirical",
                 "empirical_model_path": "../../../../工具代码/PD经验标定/输出/model.json",
                 "empirical_fwhm_fs": 1000.0,
@@ -147,6 +148,7 @@
 
     "basic_config": 
     {
+        "initial_field_type": "noise",
         "round_trip_time_s": 2.94e-8,
         "scientific_constants": 
         {
@@ -161,6 +163,11 @@
             "peak_power_w": 1.0,
             "polarization_angle_deg": 45.0,
             "relative_phase_deg": 0.0
+        },
+        "init_noise_optical_field":
+        {
+            "noise_energy_pj": 1.0e-6,
+            "random_seed": 20261215
         },
         "SMF": 
         {

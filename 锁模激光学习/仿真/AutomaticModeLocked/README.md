@@ -26,6 +26,8 @@
 
 固定读取本目录中的 `config/config.json`，入口为 `int main()`，不接收命令行配置路径。Builder和UIManager分别读取同一路径，UI不持有光学腔实例。
 
+`basic_config.initial_field_type`选择初始光场：`gauss`为原来的高斯脉冲，`noise`调用`init_noise_optical_field`从复高斯白噪声启动；省略时仍使用`gauss`。噪声的两个偏振及其实部、虚部独立抽样，总能量由`init_noise_optical_field.noise_energy_pj`指定，`random_seed`控制复现。波长、采样点数和步长沿用`init_gauss_optical_field`中的网格配置，不使用其脉宽、峰值功率或偏振角。白噪声覆盖当前采样带宽，未模拟特定ASE谱形；此初始噪声只在构造腔时生成，EDF逐圈加入的噪声仍由EDF参数控制。
+
 启动时暂停。Space切换运行与暂停，D单步传播一圈，A对全部仪器执行AUTO，Q/Esc或关闭任意窗口终止。控制面板中的EPC滑动条会发送相位设置指令，CH1对应器件通道ID 0。
 
 仪器由配置的 `instruments` 数组构造，`source` 指定被观测的输出端口。仪器在计算线程生成图片，UI接收整批消息后只显示每台仪器的最新一帧。AUTO在暂停时也会重绘，圈数保持不变。

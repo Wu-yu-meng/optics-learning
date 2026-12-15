@@ -255,7 +255,14 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel, Channel<UIM
     }
 
     //默认一开始均为初始光场，使用本次配置中的basic_config
-    OpticalField initial_optical_field = init_gauss_optical_field(basic_config);
+    const std::string initial_field_type = basic_config["initial_field_type"].empty()
+        ? "gauss" : static_cast<std::string>(basic_config["initial_field_type"]);
+    if (initial_field_type != "gauss" && initial_field_type != "noise")
+    {
+        throw std::invalid_argument("[Builder]未知的初始光场类型：" + initial_field_type);
+    }
+    OpticalField initial_optical_field = initial_field_type == "noise"
+        ? init_noise_optical_field(basic_config) : init_gauss_optical_field(basic_config);
     for (const OpticalCavity::Element &element : cavity.m_elements)
     {
         for (const std::pair<const std::string,std::string> &connection : element.connections)
