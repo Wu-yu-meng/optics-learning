@@ -21,7 +21,7 @@
 当前框架的启动方式（在仓库根目录运行）：
 
 ```bash
-./build/AutomaticModeLocked/AutomaticModeLocked
+./build/workspace-root/bin/AutomaticModeLocked
 ```
 
 固定读取本目录中的 `config/config.json`，入口为 `int main()`，不接收命令行配置路径。Builder和UIManager分别读取同一路径，UI不持有光学腔实例。
@@ -30,7 +30,29 @@
 
 仪器由配置的 `instruments` 数组构造，`source` 指定被观测的输出端口。仪器在计算线程生成图片，UI接收整批消息后只显示每台仪器的最新一帧。AUTO在暂停时也会重绘，圈数保持不变。
 
-目前可配置的仪器是 `VirtualOpticalPowerVisualizer`。`Oscilloscope` 和 `OpticalSpectrumAnalyzer` 的测量功能仍待实现。
+目前可配置的仪器是 `VirtualOpticalPowerVisualizer`、`OpticalSpectrumAnalyzer` 和 `Oscilloscope`。
+
+虚拟光电探测与电压显示：
+
+`Oscilloscope` 已绑定到 `oc1-extracted`，通过 `Photodetector` 将总光功率转换为观测信号，再使用与光功率计相同的观察窗绘图。支持按钮缩放、鼠标左键平移、AUTO和RESET。原光功率仪的数值测量接口保留。
+
+当前JSON启用`backend="empirical"`：加载`工具代码/PD经验标定/输出/model.json`，使用`200mw/锁模3`标定的响应形状和`噪声`或`噪声2`的连续噪声片段。横轴为参考半高宽倍数、纵轴为a.u.，输出未标定为真实电压；当前参考响应宽度映射到仿真中的1000fs。先按能量积分缩小观测网格，再卷积69点经验核，避免对完整fs网格做额外FFT。每圈刷新噪声，同一圈的AUTO和视图调整复用噪声。
+
+设`backend="rc"`可恢复DET01CFC/M线性RC近似：1550nm响应度0.95A/W、50Ω负载、12V下结电容2.4pF，横轴ns、纵轴V。参数说明和固定归一化方法见[PD模型说明](docs/DET01CFC_M.md#经验观测模式)。
+
+当前按`N*dt`求周期稳态响应，未将短光场窗口自动补成真实腔周期；图中`Repeat`表示采样窗口，扩窗显示的虚线标记重复边界。手册参数出处、转换原理、RC近似与标称带宽的区别，以及数值接口见[DET01CFC/M模型说明](docs/DET01CFC_M.md)。
+
+虚拟光谱仪：
+
+`OpticalSpectrumAnalyzer` 已绑定到 `oc1-extracted`，与光功率仪观察同一处光场。每圈对两个偏振的复包络分别做完整N点DFT，功率谱取两者的模平方之和。白底蓝线、灰色虚线网格；横轴为波长nm，默认纵轴为峰值归一化的功率谱密度a.u.。按A可重新调整一次纵轴，暂停时也生效。
+
+在 `instruments` 中通过 `wavelength_min_nm`、`wavelength_max_nm` 设置显示范围，目前为1500～1600nm。`normalize=true` 每帧以完整正光频率范围的谱峰归一化，数值测量结果始终保留W/nm；设为false时，图中显示mW/nm。仪器提供 `measure(const OpticalField&)` 返回按波长递增的 `wavelength_nm`、x/y/total三行 `power_density_w_per_nm` 及原始 `frequency_step_thz`，另一个 `measure(loop_count,field)` 返回图片。
+
+采用项目的载波 `exp(-i*omega0*t)` 约定。由于正DFT使用负指数，有符号DFT频率为 `f_DFT` 时实际光频率为 `f0-f_DFT`，波长为 `lambda=c/f`。不折叠复包络频谱，不对功率时序做FFT。奇偶点数均按实际N处理，只保留实际光频率大于0的频点；波长间隔一般不均匀。
+
+谱密度按 `S_f=|DFT(A)|²/(N²*df)`、`S_lambda=S_f*c/lambda²` 换算，x/y分别计算后相加。积分对应的是 `N*dt` 这个FFT时间窗内的平均功率；局部窗口较短时，它不能直接当成真实整腔往返平均输出功率。没有加窗、去均值、平滑、补零或模拟真实OSA的分辨率滤波。显示压缩只保留每个像素列的首尾和极值，不改变数值频谱。开启 `profiling` 后输出FFT及密度换算、绘制和总耗时。
+
+谱密度定义与频率/波长换算参考：[SciPy periodogram](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.periodogram.html)、[RP Photonics Encyclopedia, “Spectral Quantities”, Dr. Rüdiger Paschotta](https://www.rp-photonics.com/spectral_quantities.html)。
 
 光功率仪的观察窗操作（运行和暂停时均可使用）：
 

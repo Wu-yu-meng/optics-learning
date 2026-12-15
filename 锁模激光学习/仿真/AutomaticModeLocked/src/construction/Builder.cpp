@@ -10,6 +10,8 @@
 #include "optical_element/OC.hpp"
 #include "optical_element/PDISO.hpp"
 #include "instrument/VirtualOpticalPowerVisualizer.hpp"
+#include "instrument/OpticalSpectrumAnalyzer.hpp"
+#include "instrument/Oscilloscope.hpp"
 #include <algorithm>
 #include <functional>
 #include <filesystem>
@@ -294,9 +296,73 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel, Channel<UIM
             }
             observation.instrument_ptr = std::make_unique<VirtualOpticalPowerVisualizer>(observation.my_name,profiling_enabled,report_interval_ms);
         }
-        else if (type == "Oscilloscope" || type == "OpticalSpectrumAnalyzer")
+        else if (type == "OpticalSpectrumAnalyzer")
         {
-            throw std::invalid_argument("[Builder]仪器的测量功能尚未实现：" + type);
+            const cv::FileNode parameters = instrument_config["parameters"];
+            const double center_wavelength_nm = static_cast<double>(basic_config["init_gauss_optical_field"]["wave_length_nm"]);
+            const double minimum = parameters["wavelength_min_nm"].empty() ? center_wavelength_nm - 50.0 : static_cast<double>(parameters["wavelength_min_nm"]);
+            const double maximum = parameters["wavelength_max_nm"].empty() ? center_wavelength_nm + 50.0 : static_cast<double>(parameters["wavelength_max_nm"]);
+            const bool normalize = parameters["normalize"].empty() || static_cast<int>(parameters["normalize"]) != 0;
+            observation.instrument_ptr = std::make_unique<OpticalSpectrumAnalyzer>(observation.my_name,minimum,maximum,normalize,profiling_enabled,report_interval_ms);
+        }
+        else if (type == "Oscilloscope")
+        {
+            const cv::FileNode parameters = instrument_config["parameters"];
+            Photodetector::Parameters photodetector;
+            if (!parameters["responsivity_a_per_w"].empty())
+            {
+                photodetector.responsivity_a_per_w = static_cast<double>(parameters["responsivity_a_per_w"]);
+            }
+            if (!parameters["load_resistance_ohm"].empty())
+            {
+                photodetector.load_resistance_ohm = static_cast<double>(parameters["load_resistance_ohm"]);
+            }
+            if (!parameters["junction_capacitance_f"].empty())
+            {
+                photodetector.junction_capacitance_f = static_cast<double>(parameters["junction_capacitance_f"]);
+            }
+            if (!parameters["response_time_scale"].empty())
+            {
+                photodetector.response_time_scale = static_cast<double>(parameters["response_time_scale"]);
+            }
+            if (!parameters["backend"].empty())
+            {
+                photodetector.backend = static_cast<std::string>(parameters["backend"]);
+            }
+            if (photodetector.backend == "empirical")
+            {
+                photodetector.empirical_model_path = (std::filesystem::path(m_config_path).parent_path() /
+                    static_cast<std::string>(parameters["empirical_model_path"])).lexically_normal().string();
+                if (!parameters["empirical_fwhm_fs"].empty())
+                {
+                    photodetector.empirical_fwhm_fs = static_cast<double>(parameters["empirical_fwhm_fs"]);
+                }
+                if (!parameters["energy_reference_pj"].empty())
+                {
+                    photodetector.energy_reference_pj = static_cast<double>(parameters["energy_reference_pj"]);
+                }
+                if (!parameters["noise_bank"].empty())
+                {
+                    photodetector.noise_bank = static_cast<int>(parameters["noise_bank"]);
+                }
+                if (!parameters["noise_multiplier"].empty())
+                {
+                    photodetector.noise_multiplier = static_cast<double>(parameters["noise_multiplier"]);
+                }
+                if (!parameters["noise_seed"].empty())
+                {
+                    photodetector.noise_seed = static_cast<int>(parameters["noise_seed"]);
+                }
+                if (!parameters["noise_block_samples"].empty())
+                {
+                    photodetector.noise_block_samples = static_cast<int>(parameters["noise_block_samples"]);
+                }
+                if (!parameters["quantize"].empty())
+                {
+                    photodetector.quantize = static_cast<int>(parameters["quantize"]) != 0;
+                }
+            }
+            observation.instrument_ptr = std::make_unique<Oscilloscope>(observation.my_name,photodetector,profiling_enabled,report_interval_ms);
         }
         else
         {

@@ -1,11 +1,25 @@
 #pragma once
-#include <opencv2/core.hpp>
+#include "instrument/Instrument.hpp"
+#include "instrument/Photodetector.hpp"
+#include "instrument/TimeTracePlot.hpp"
+#include "profiling/TimingRecorder.hpp"
 
-//示波器
-class Oscilloscope
+//虚拟示波器，显示DET01CFC/M负载两端的电压。
+class Oscilloscope : public Instrument
 {
 public:
+    explicit Oscilloscope(const std::string &name,Photodetector::Parameters parameters = {},
+                         bool profiling_enabled = false,double report_interval_ms = 2000.0);
 
-    //返回光->电信信号结果
-    cv::Mat measure();
+    cv::Mat measure(size_t loop_count,const OpticalField &optical_field) override;//返回电压图片。
+    Photodetector::Measurement measure(const OpticalField &optical_field) const;//返回数值结果。
+    void auto_size() override;
+    TimeTracePlot *time_plot() override;
+    const std::string &name() const override;
+
+private:
+    std::string m_name;
+    Photodetector m_photodetector;
+    TimeTracePlot m_plot;
+    TimingRecorder m_timings;
 };

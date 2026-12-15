@@ -1,0 +1,65 @@
+{
+  "mean_shape_relative_l2": 0.0691693387571334,
+  "calibration_pulses": {
+    "record_count": 12,
+    "pulse_count": 2208,
+    "mean_peak_height": 1.0012550385966246,
+    "peak_height_cv": 0.12216568047239713,
+    "baseline_rms": 0.013151787698154619
+  },
+  "heldout_pulses": {
+    "record_count": 5,
+    "pulse_count": 920,
+    "mean_peak_height": 0.9726233431380538,
+    "peak_height_cv": 0.09593595473382616,
+    "baseline_rms": 0.013065628383683666
+  },
+  "noise_validation": {
+    "噪声": {
+      "calibration_records": 8,
+      "validation_records": 3,
+      "calibration_rms": 0.011775653328495943,
+      "validation_rms": 0.011777654823144811,
+      "bootstrap_rms": 0.011769837317654009,
+      "noise_gain_for_pulse_generation": 1.2591540498313676,
+      "validation_lag1": 0.08274571663547342,
+      "bootstrap_lag1": 0.08869781297764617,
+      "acf_rmse": 0.005815031037169339,
+      "wasserstein_over_validation_std": 0.016152713398531,
+      "ks_distance": 0.1431333333333333,
+      "shared_bin_cdf_distance": 0.0027400000000000757,
+      "shared_bin_total_variation": 0.0028066666666666717,
+      "psd_log_rmse_db": 0.45362673116595104,
+      "generated_pulses": {
+        "record_count": 5,
+        "pulse_count": 920,
+        "mean_peak_height": 0.9888902669115331,
+        "peak_height_cv": 0.09753774110245043,
+        "baseline_rms": 0.013138646579209405
+      }
+    },
+    "噪声2": {
+      "calibration_records": 8,
+      "validation_records": 3,
+      "calibration_rms": 0.016069819840762264,
+      "validation_rms": 0.016145231368974954,
+      "bootstrap_rms": 0.01605001451642457,
+      "noise_gain_for_pulse_generation": 0.7329694547590365,
+      "validation_lag1": 0.41941586327893293,
+      "bootstrap_lag1": 0.40842325024697296,
+      "acf_rmse": 0.005828121672256577,
+      "wasserstein_over_validation_std": 0.022389628182002547,
+      "ks_distance": 0.14233333333333326,
+      "shared_bin_cdf_distance": 0.0059333333333332905,
+      "shared_bin_total_variation": 0.006789999999999985,
+      "psd_log_rmse_db": 0.6796507371753009,
+      "generated_pulses": {
+        "record_count": 5,
+        "pulse_count": 920,
+        "mean_peak_height": 0.9996846296750277,
+        "peak_height_cv": 0.08097578996599851,
+        "baseline_rms": 0.013173554457437899
+      }
+    }
+  }
+}

@@ -1,0 +1,268 @@
+{
+  "config": {
+    "data_directory": "../示波器数据采集/data/200mw",
+    "pulse_group": "锁模3",
+    "noise_groups": [
+      "噪声",
+      "噪声2"
+    ],
+    "output_directory": "输出",
+    "random_seed": 20261215,
+    "validation_fraction": 0.25,
+    "peak_threshold_fraction": 0.4,
+    "template_before_fwhm": 4.0,
+    "template_after_fwhm": 10.0,
+    "edge_taper_fraction": 0.15,
+    "noise_block_samples": 4096,
+    "autocorrelation_lags": 64,
+    "psd_segment_samples": 2048,
+    "quantize_generated_voltage": true
+  },
+  "normalization_reference": {
+    "amplitude_reference_v": 0.14419764957264958,
+    "width_reference_samples": 4.772474747474462,
+    "meaning": "仅此处保留还原单位所需的参考量；所有模型数组和生成数据均为无量纲。"
+  },
+  "groups": {
+    "锁模3": [
+      {
+        "file": "锁模3/waveform_000001.csv",
+        "split": "calibration",
+        "sha256": "bf1cb7711fa370bbab037a7f73996e6f0976914f3e20f9d73f1e2ad2d371b975",
+        "samples": 100000
+      },
+      {
+        "file": "锁模3/waveform_000002.csv",
+        "split": "validation",
+        "sha256": "aaf2faf9fd094bde31776f07ff8e58c078f9828f6d3f0a65c8f08c3b0f62bb49",
+        "samples": 100000
+      },
+      {
+        "file": "锁模3/waveform_000003.csv",
+        "split": "calibration",
+        "sha256": "0ed4c8809917208629832458337b4d152537545255d026a955907ce75adbdec4",
+        "samples": 100000
+      },
+      {
+        "file": "锁模3/waveform_000004.csv",
+        "split": "calibration",
+        "sha256": "5726488777fe57eabb35b02c6daefb0903f8e3fd2cc78982f717af368afbe485",
+        "samples": 100000
+      },
+      {
+        "file": "锁模3/waveform_000005.csv",
+        "split": "validation",
+        "sha256": "156565512016411e46d8d58a85e003b08ae4ae9946c5a93f7d50642f73c24646",
+        "samples": 100000
+      },
+      {
+        "file": "锁模3/waveform_000006.csv",
+        "split": "calibration",
+        "sha256": "20aad5be78e6059b14fcef5b312904d22a74980b253320f954c2522dfabee1b3",
+        "samples": 100000
+      },
+      {
+        "file": "锁模3/waveform_000007.csv",
+        "split": "calibration",
+        "sha256": "3f45bca6bd1f5d88462781d2ff38d5eb56445d2ce861824ca5a9e41f1b511f1e",
+        "samples": 100000
+      },
+      {
+        "file": "锁模3/waveform_000008.csv",
+        "split": "calibration",
+        "sha256": "692be09d5c1225bc7f8c4c27d8fae5bc3e80295126f04518acb3035e4e8ef658",
+        "samples": 100000
+      },
+      {
+        "file": "锁模3/waveform_000009.csv",
+        "split": "validation",
+        "sha256": "76b433ce9aed47ff34fc7040ecd2fd59baa9f89c022ddc95bced473e7ea0fb7b",
+        "samples": 100000
+      },
+      {
+        "file": "锁模3/waveform_000010.csv",
+        "split": "calibration",
+        "sha256": "7ace93fd9c6eb5d02b112e9d46305ad7fde19697c5b544e3b01970494a215bc5",
+        "samples": 100000
+      },
+      {
+        "file": "锁模3/waveform_000011.csv",
+        "split": "calibration",
+        "sha256": "c0122647d99d54a3fccbe9a681a3602bbc63ea8803575ebdc58f464bbc75d6fc",
+        "samples": 100000
+      },
+      {
+        "file": "锁模3/waveform_000012.csv",
+        "split": "calibration",
+        "sha256": "5f024a350e31e7e51cbc16bdd7defca3c518362f5bad6f22c2c8e10752677c36",
+        "samples": 100000
+      },
+      {
+        "file": "锁模3/waveform_000013.csv",
+        "split": "calibration",
+        "sha256": "cb49604be992769fcc681b1aafd2570d46e37b3402edf6e30cd8a35ba268d98b",
+        "samples": 100000
+      },
+      {
+        "file": "锁模3/waveform_000014.csv",
+        "split": "validation",
+        "sha256": "3567c1466087086cec7a342d46fc43076eb816173f37cb1ff32d73880c78edbd",
+        "samples": 100000
+      },
+      {
+        "file": "锁模3/waveform_000015.csv",
+        "split": "calibration",
+        "sha256": "ac166623baf76b592077fcb2174e9836f8ec3ef7624e7a68b46fe2d716b71c2f",
+        "samples": 100000
+      },
+      {
+        "file": "锁模3/waveform_000016.csv",
+        "split": "validation",
+        "sha256": "60e64b248ac2138968d668cd4ad11dd3789fd5f73397ccf5d87d2e17808f0f36",
+        "samples": 100000
+      },
+      {
+        "file": "锁模3/waveform_000017.csv",
+        "split": "calibration",
+        "sha256": "48d8ad68934fc0f54f73b92122daefd70ae81ce40729f5c6feecd86215ed1a42",
+        "samples": 100000
+      }
+    ],
+    "噪声": [
+      {
+        "file": "噪声/waveform_000001.csv",
+        "split": "calibration",
+        "sha256": "c2f7cc5c386db368ac48e830c8e6d62f9d4b28b16ee17bad1965cd595373b848",
+        "samples": 100000
+      },
+      {
+        "file": "噪声/waveform_000002.csv",
+        "split": "calibration",
+        "sha256": "59a68fa48b892ed2c2619b62819fcad8e7bf65667bb075f62b12134af899558f",
+        "samples": 100000
+      },
+      {
+        "file": "噪声/waveform_000003.csv",
+        "split": "calibration",
+        "sha256": "2b299bfe07367f551788d910b3cc2b71e8d7fb881e3997b518e572428c126a8f",
+        "samples": 100000
+      },
+      {
+        "file": "噪声/waveform_000004.csv",
+        "split": "calibration",
+        "sha256": "7251ac595954ea0d1775743e7098f302f905559642744137bdce6b55a30a3457",
+        "samples": 100000
+      },
+      {
+        "file": "噪声/waveform_000005.csv",
+        "split": "validation",
+        "sha256": "3931e1d65457c1cc25e974367bb7eb3d821fb464ebca34e356507dd387368b77",
+        "samples": 100000
+      },
+      {
+        "file": "噪声/waveform_000006.csv",
+        "split": "calibration",
+        "sha256": "b24e876d12f6dc207fbca6ba74395d33fd8b73e4df3c472db476bd0c2ea6fe76",
+        "samples": 100000
+      },
+      {
+        "file": "噪声/waveform_000007.csv",
+        "split": "calibration",
+        "sha256": "fbe3cabf08897fbb6de71b38ba5780eba143b6efb9bfdacb921b0830114683c4",
+        "samples": 100000
+      },
+      {
+        "file": "噪声/waveform_000008.csv",
+        "split": "validation",
+        "sha256": "5afbad0e0e318608299fa591a78334fa75d9c6fc1781d2f346558cc374ec666e",
+        "samples": 100000
+      },
+      {
+        "file": "噪声/waveform_000009.csv",
+        "split": "calibration",
+        "sha256": "9fc6a6af28cc0711b34a86f56e70e988481128629bb3a5e259d254f45daf696d",
+        "samples": 100000
+      },
+      {
+        "file": "噪声/waveform_000010.csv",
+        "split": "validation",
+        "sha256": "7b0003269579549b238a510336464253bfebe78feb9fd00cde1edca59be5492a",
+        "samples": 100000
+      },
+      {
+        "file": "噪声/waveform_000011.csv",
+        "split": "calibration",
+        "sha256": "11b6e92543bf0902fa669efba0cd1673d6b2961418f3aee932a0b3f40e3a79fd",
+        "samples": 100000
+      }
+    ],
+    "噪声2": [
+      {
+        "file": "噪声2/waveform_000001.csv",
+        "split": "validation",
+        "sha256": "265ff26ae90b7d1275a5425c485b4b27f57929e7bc7def2ef12f4c604f6ed7dd",
+        "samples": 100000
+      },
+      {
+        "file": "噪声2/waveform_000002.csv",
+        "split": "validation",
+        "sha256": "c666531292937813df160adedf8e4eae56d6bf02329ce520c79cebfc85e4622d",
+        "samples": 100000
+      },
+      {
+        "file": "噪声2/waveform_000003.csv",
+        "split": "calibration",
+        "sha256": "814448e610cfcdb85d225f968fd11e27a1fe18c9b82069ae4335f9731cf0994e",
+        "samples": 100000
+      },
+      {
+        "file": "噪声2/waveform_000004.csv",
+        "split": "calibration",
+        "sha256": "81509687652d9338ff61a43bed7254db8106a40cbf4289abd0812931fb6af02e",
+        "samples": 100000
+      },
+      {
+        "file": "噪声2/waveform_000005.csv",
+        "split": "calibration",
+        "sha256": "aaa15e8b237a0636d2e8ce4ac1500df87b46199b3fb8c96e52acca5539ddbddb",
+        "samples": 100000
+      },
+      {
+        "file": "噪声2/waveform_000006.csv",
+        "split": "calibration",
+        "sha256": "3369f4edfc13fe6ce9bde18ecdd898f6a729b2acf3a6c51ea2fa17bec6e183aa",
+        "samples": 100000
+      },
+      {
+        "file": "噪声2/waveform_000007.csv",
+        "split": "calibration",
+        "sha256": "52fcf70f44db93bab4feb38afdf576e88b39695060e96093cdac179752af2d21",
+        "samples": 100000
+      },
+      {
+        "file": "噪声2/waveform_000008.csv",
+        "split": "calibration",
+        "sha256": "746594a06db2590b3d3b5e802a8d516dbf40ce3506bb68a5a230b540052d013a",
+        "samples": 100000
+      },
+      {
+        "file": "噪声2/waveform_000009.csv",
+        "split": "validation",
+        "sha256": "8de86b8777ceea6a2850e6c1df38d73b6b03eedae74e54d1ef79ca0cab571a3a",
+        "samples": 100000
+      },
+      {
+        "file": "噪声2/waveform_000010.csv",
+        "split": "calibration",
+        "sha256": "36e3fa6e4f3ebaffe8184f82874cf348ae645b4c6779ec3e36ddde4aba04280a",
+        "samples": 100000
+      },
+      {
+        "file": "噪声2/waveform_000011.csv",
+        "split": "calibration",
+        "sha256": "c68072120fa83ef95e604576fa289918930ad04a387b16aa2bc02aa3e1df86fd",
+        "samples": 100000
+      }
+    ]
+  }
+}

@@ -96,6 +96,36 @@
             "type": "VirtualOpticalPowerVisualizer",
             "source": "oc1-extracted",
             "parameters": {}
+        },
+        {
+            "name": "electrical_output",
+            "type": "Oscilloscope",
+            "source": "oc1-extracted",
+            "parameters": {
+                "responsivity_a_per_w": 0.95,
+                "load_resistance_ohm": 50.0,
+                "junction_capacitance_f": 2.4e-12,
+                "response_time_scale": 1.0,
+                "backend": "empirical",
+                "empirical_model_path": "../../../../工具代码/PD经验标定/输出/model.json",
+                "empirical_fwhm_fs": 1000.0,
+                "energy_reference_pj": 100.0,
+                "noise_bank": 1,
+                "noise_multiplier": 1.0,
+                "noise_seed": 20261215,
+                "noise_block_samples": 4096,
+                "quantize": true
+            }
+        },
+        {
+            "name": "spectrum_output",
+            "type": "OpticalSpectrumAnalyzer",
+            "source": "oc1-extracted",
+            "parameters": {
+                "wavelength_min_nm": 1500.0,
+                "wavelength_max_nm": 1600.0,
+                "normalize": true
+            }
         }
     ],
 
@@ -109,7 +139,7 @@
         "min_pulse_peak_power_w": 1.0,
         "lock_sample_count": 20,
         "min_total_energy_pj": 5.0e-7,
-        "feedback_sample_count": 500,
+        "feedback_sample_count": 1000,
         "feedback_check_interval": 100,
         "max_data_size": 100,
         "random_seed": 20261110

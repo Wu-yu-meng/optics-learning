@@ -30,7 +30,8 @@ UIManager::UIManager(const std::string &config_path,Channel<UIMessage> &ui_chann
         Window window;
         window.manager = this;
         window.instrument_name = instrument_name;
-        window.power_view = static_cast<std::string>(instrument_config["type"]) == "VirtualOpticalPowerVisualizer";
+        const std::string type = static_cast<std::string>(instrument_config["type"]);
+        window.time_view = type == "VirtualOpticalPowerVisualizer" || type == "Oscilloscope";
         window.window_id = "Instrument" + std::to_string(window_index++);
         window.window_name = instrument_name;
         window.image = cv::Mat(720,1280,CV_8UC3,cv::Scalar(28,28,28));
@@ -40,7 +41,7 @@ UIManager::UIManager(const std::string &config_path,Channel<UIMessage> &ui_chann
         cv::setWindowTitle(window.window_id,window.window_name);
         cv::imshow(window.window_id,window.image);
         Window &created = m_windows.emplace(instrument_name,std::move(window)).first->second;
-        if (created.power_view)
+        if (created.time_view)
         {
             cv::setMouseCallback(created.window_id,[](int event,int x,int y,int flags,void *data)
             {

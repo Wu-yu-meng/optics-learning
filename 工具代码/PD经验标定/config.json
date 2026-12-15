@@ -1,0 +1,16 @@
+{
+    "data_directory": "../示波器数据采集/data/200mw",
+    "pulse_group": "锁模3",
+    "noise_groups": ["噪声", "噪声2"],
+    "output_directory": "输出",
+    "random_seed": 20261215,
+    "validation_fraction": 0.25,
+    "peak_threshold_fraction": 0.4,
+    "template_before_fwhm": 4.0,
+    "template_after_fwhm": 10.0,
+    "edge_taper_fraction": 0.15,
+    "noise_block_samples": 4096,
+    "autocorrelation_lags": 64,
+    "psd_segment_samples": 2048,
+    "quantize_generated_voltage": true
+}

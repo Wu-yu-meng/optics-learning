@@ -2,7 +2,7 @@
 #include "communication/UIMessage.hpp"
 #include <string>
 
-//只调整光功率仪的观察范围，不修改光场和计算参数。
+//调整光功率仪或示波器的观察范围，ZoomPower对示波器表示缩放电压。
 class PowerViewMessage : public UIMessage
 {
 public:
