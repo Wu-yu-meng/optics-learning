@@ -128,6 +128,7 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel, Channel<UIM
                 static_cast<std::uint64_t>(static_cast<double>(parameters["random_seed"])),
                 static_cast<double>(parameters["noise_bandwidth_thz"]),
                 parameters["gain_recovery_time_s"].empty() ? 0.0 : static_cast<double>(parameters["gain_recovery_time_s"]),
+                parameters["time_dependent_gain_per_m"].empty() ? 0.0 : static_cast<double>(parameters["time_dependent_gain_per_m"]),
                 profiling_enabled,report_interval_ms,element.my_name);
         }
         else if (type == "EPC")

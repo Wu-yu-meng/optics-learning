@@ -13,13 +13,14 @@ constexpr Eigen::Index cpu_chunk_size = 4096;
 
 EDF::EDF(double g_0, double E_sat, double length, double gain_bandwidth_thz,
          double ase_noise_energy_pj_per_pass, std::uint64_t random_seed, double noise_bandwidth_thz,
-         double gain_recovery_time_s,
+         double gain_recovery_time_s, double time_dependent_gain_per_m,
          bool profiling_enabled, double report_interval_ms, const std::string &name)
     : m_g_0(g_0),
       m_E_sat(E_sat),
       m_length(length),
       m_gain_recovery_time_s(gain_recovery_time_s),
-      m_gain_per_m(g_0),
+      m_time_dependent_gain_0_per_m(time_dependent_gain_per_m),
+      m_time_dependent_gain_per_m(time_dependent_gain_per_m),
       m_gain_bandwidth_thz(gain_bandwidth_thz),
       m_noise_bandwidth_thz(noise_bandwidth_thz),
       m_ase_noise_energy_pj_per_pass(ase_noise_energy_pj_per_pass),
@@ -30,6 +31,10 @@ EDF::EDF(double g_0, double E_sat, double length, double gain_bandwidth_thz,
     if (!std::isfinite(m_gain_recovery_time_s) || m_gain_recovery_time_s < 0.0)
     {
         throw std::invalid_argument("[EDF]增益恢复时间必须为非负有限数，单位s");
+    }
+    if (!std::isfinite(m_time_dependent_gain_0_per_m) || m_time_dependent_gain_0_per_m < 0.0)
+    {
+        throw std::invalid_argument("[EDF]时间相关小信号增益必须为非负有限数，单位m^-1");
     }
 }
 
@@ -54,12 +59,12 @@ void EDF::prepare_buffers(Eigen::Index sample_size, double sample_stride_fs)
     const double frequency_stride_thz = 1000.0 / (static_cast<double>(sample_size) * sample_stride_fs);
     for (Eigen::Index column = 0; column < sample_size; ++column)
     {
-        //物理频偏与标准DFT坐标反号；高斯谱关于载频对称。
+        //物理频偏与标准DFT坐标反号；增益谱和噪声谱均关于载频对称。
         const Eigen::Index frequency_index = column < (sample_size + 1) / 2 ? column : column - sample_size;
         const double frequency_offset_thz = -static_cast<double>(frequency_index) * frequency_stride_thz;
         const double normalized_frequency = frequency_offset_thz / m_gain_bandwidth_thz;
-        //G(f)=exp[-4*ln(2)*(f/B)^2]，B是增益系数谱的半高全宽。
-        m_gain_profile(column) = std::exp(-4.0 * std::log(2.0) * normalized_frequency * normalized_frequency);
+        //论文式(1A)：增益滤波为1-(Ω/Ωg)^2；带外为衰减，不截成0。
+        m_gain_profile(column) = 1.0 - normalized_frequency * normalized_frequency;
         if (m_ase_noise_energy_pj_per_pass > 0.0)
         {
             const double normalized_noise_frequency = frequency_offset_thz / m_noise_bandwidth_thz;
@@ -80,12 +85,12 @@ OpticalOutputs EDF::propagate(const OpticalInputs &input_optical_fields)
     cv::Vec2d *signal_x = m_signal_buffer.ptr<cv::Vec2d>(0);
     cv::Vec2d *signal_y = m_signal_buffer.ptr<cv::Vec2d>(1);
     
-    //计算饱和值，并根据增益恢复时间选择直接饱和或跨圈演化
-    //然后计算功率开根，乘到电场上
-
     //计算光场的能量
     double energy_j = 0;//光场能量J
     double sample_stride_s = input_optical_field.basic_info().sample_stride * 1.0e-15;//采样步长s
+    const double saturation_energy_j = m_E_sat * 1.0e-12;
+    const bool dynamic_gain_enabled = m_gain_recovery_time_s > 0.0 && m_time_dependent_gain_0_per_m > 0.0;
+    double maximum_time_dependent_gain_per_m = dynamic_gain_enabled ? m_time_dependent_gain_per_m : 0.0;
     for (Eigen::Index i = 0; i < sample_size; i++)
     {
         //计算能量时一起打包输入，之后直接在OpenCV缓冲区中进行频谱计算。
@@ -96,29 +101,35 @@ OpticalOutputs EDF::propagate(const OpticalInputs &input_optical_fields)
         
         //求和(离散积分)得到能量
         energy_j += power_w * sample_stride_s;
+
+        if (dynamic_gain_enabled)
+        {
+            //论文式(4A)：dgTD/dt=(gTD0-gTD)/Tg-gTD*P/Eg。
+            //本采样间隔内P保持不变，解析求末态和间隔平均值，避免强脉冲下Euler产生负增益。
+            const double rate_per_s = 1.0 / m_gain_recovery_time_s + power_w / saturation_energy_j;
+            const double response = rate_per_s * sample_stride_s;
+            const double change_fraction = -std::expm1(-response);
+            const double equilibrium_gain_per_m = m_time_dependent_gain_0_per_m / (m_gain_recovery_time_s * rate_per_s);
+            const double average_gain_per_m = equilibrium_gain_per_m
+                + (m_time_dependent_gain_per_m - equilibrium_gain_per_m) * change_fraction / response;
+            m_time_dependent_gain_per_m += (equilibrium_gain_per_m - m_time_dependent_gain_per_m) * change_fraction;
+            maximum_time_dependent_gain_per_m = std::max(maximum_time_dependent_gain_per_m,m_time_dependent_gain_per_m);
+
+            //沿时间先施加GDR，再对整个窗口施加频域增益；两个偏振共享由总功率决定的增益。
+            const double amplitude_gain = std::exp(0.5 * average_gain_per_m * m_length);
+            signal_x[i] *= amplitude_gain;
+            signal_y[i] *= amplitude_gain;
+        }
     }
     const TimingRecorder::Clock::time_point packed = TimingRecorder::Clock::now();
 
-    //计算增益平衡值，动态模型的定常解与原模型一致
-    const double energy_ratio = energy_j / (m_E_sat * 1.0e-12);
-    const double equilibrium_gain_per_m = m_g_0 / (1.0 + energy_ratio);
-    double g = equilibrium_gain_per_m;
-    if (m_gain_recovery_time_s > 0.0)
-    {
-        //Tg*dg/dt = g0 - g - g*E/Esat，E在本圈内按当前输入能量保持不变。
-        //按一圈TR解析积分，避免显式Euler在强脉冲下产生负增益。
-        //周期窗口代表完整的仿真腔周期，TR=N*dt；使用实际采样点数，单位s。
-        const double round_trip_time_s = static_cast<double>(sample_size) * sample_stride_s;
-        const double response = (1.0 + energy_ratio) * round_trip_time_s / m_gain_recovery_time_s;
-        const double change_fraction = -std::expm1(-response);
-
-        //本次放大使用这一圈的平均增益，末态留给下一圈；不再额外施加一次饱和。
-        g = equilibrium_gain_per_m + (m_gain_per_m - equilibrium_gain_per_m) * change_fraction / response;
-        m_gain_per_m += (equilibrium_gain_per_m - m_gain_per_m) * change_fraction;
-    }
+    //论文式(2A)：与时间无关的增益由整个窗口能量决定，不再叠加原来的逐圈慢增益方程。
+    const double saturated_gain_per_m = m_g_0 * std::exp(-energy_j / saturation_energy_j);
+    //论文的基线修正g'=g-gm/2，gm为本窗口gTD的最大值；关闭GDR时修正也为0。
+    const double g = saturated_gain_per_m - 0.5 * maximum_time_dependent_gain_per_m;
     const TimingRecorder::Clock::time_point gain_updated = TimingRecorder::Clock::now();
 
-    //转到频域，按照相对载频的偏移施加高斯增益系数谱。
+    //转到频域，按论文的抛物线轮廓施加有限带宽增益。
     cv::dft(m_signal_buffer,m_signal_buffer,cv::DFT_ROWS);
     const TimingRecorder::Clock::time_point transformed = TimingRecorder::Clock::now();
     const int block_count = static_cast<int>((sample_size + cpu_chunk_size - 1) / cpu_chunk_size);
@@ -127,7 +138,7 @@ OpticalOutputs EDF::propagate(const OpticalInputs &input_optical_fields)
         const Eigen::Index end = std::min(sample_size,static_cast<Eigen::Index>(range.end) * cpu_chunk_size);
         for (Eigen::Index column = static_cast<Eigen::Index>(range.start) * cpu_chunk_size; column < end; ++column)
         {
-            //g(f)=g*G(f)；振幅乘exp[g(f)*L/2]，带外趋于不放大。
+            //功率增益系数单位m^-1；场振幅乘exp[g(f)*L/2]。
             const double amplitude_gain = std::exp(0.5 * g * m_length * m_gain_profile(column));
             signal_x[column] *= amplitude_gain;
             signal_y[column] *= amplitude_gain;
@@ -226,7 +237,7 @@ OpticalOutputs EDF::propagate(const OpticalInputs &input_optical_fields)
     output_fields.emplace("out",OpticalField(std::move(output_polarization),input_optical_field.basic_info()));
     const TimingRecorder::Clock::time_point finished = TimingRecorder::Clock::now();
     m_timings.add("cache_prepare",started,prepared);
-    m_timings.add("pack_and_input_energy",prepared,packed);
+    m_timings.add("pack_input_energy_and_gdr",prepared,packed);
     m_timings.add("gain_update",packed,gain_updated);
     m_timings.add("fft_forward",gain_updated,transformed);
     m_timings.add("gain_spectrum",transformed,amplified);
