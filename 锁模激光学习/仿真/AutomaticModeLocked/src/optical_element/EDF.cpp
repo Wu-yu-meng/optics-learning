@@ -13,13 +13,12 @@ constexpr Eigen::Index cpu_chunk_size = 4096;
 
 EDF::EDF(double g_0, double E_sat, double length, double gain_bandwidth_thz,
          double ase_noise_energy_pj_per_pass, std::uint64_t random_seed, double noise_bandwidth_thz,
-         double gain_recovery_time_s, double round_trip_time_s,
+         double gain_recovery_time_s,
          bool profiling_enabled, double report_interval_ms, const std::string &name)
     : m_g_0(g_0),
       m_E_sat(E_sat),
       m_length(length),
       m_gain_recovery_time_s(gain_recovery_time_s),
-      m_round_trip_time_s(round_trip_time_s),
       m_gain_per_m(g_0),
       m_gain_bandwidth_thz(gain_bandwidth_thz),
       m_noise_bandwidth_thz(noise_bandwidth_thz),
@@ -31,10 +30,6 @@ EDF::EDF(double g_0, double E_sat, double length, double gain_bandwidth_thz,
     if (!std::isfinite(m_gain_recovery_time_s) || m_gain_recovery_time_s < 0.0)
     {
         throw std::invalid_argument("[EDF]增益恢复时间必须为非负有限数，单位s");
-    }
-    if (m_gain_recovery_time_s > 0.0 && (!std::isfinite(m_round_trip_time_s) || m_round_trip_time_s <= 0.0))
-    {
-        throw std::invalid_argument("[EDF]启用动态增益时需要设置正的往返时间，单位s");
     }
 }
 
@@ -112,7 +107,9 @@ OpticalOutputs EDF::propagate(const OpticalInputs &input_optical_fields)
     {
         //Tg*dg/dt = g0 - g - g*E/Esat，E在本圈内按当前输入能量保持不变。
         //按一圈TR解析积分，避免显式Euler在强脉冲下产生负增益。
-        const double response = (1.0 + energy_ratio) * m_round_trip_time_s / m_gain_recovery_time_s;
+        //周期窗口代表完整的仿真腔周期，TR=N*dt；使用实际采样点数，单位s。
+        const double round_trip_time_s = static_cast<double>(sample_size) * sample_stride_s;
+        const double response = (1.0 + energy_ratio) * round_trip_time_s / m_gain_recovery_time_s;
         const double change_fraction = -std::expm1(-response);
 
         //本次放大使用这一圈的平均增益，末态留给下一圈；不再额外施加一次饱和。

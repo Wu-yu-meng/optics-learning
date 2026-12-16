@@ -11,10 +11,10 @@ class EDF : public OpticalElement
 {
 public:
     //第四个参数为增益带宽THz；噪声能量单位pJ/次传播，设为0可关闭；独立的噪声带宽单位也为THz。
-    //增益恢复时间设为0时使用原饱和增益模型；启用时每次传播对应一个往返时间，单位均为s。
+    //增益恢复时间设为0时使用原饱和增益模型；启用时每圈仿真时间由输入窗口N*采样步长自动计算。
     EDF(double g_0, double E_sat, double length, double gain_bandwidth_thz = 10.0,
         double ase_noise_energy_pj_per_pass = 0.0, std::uint64_t random_seed = 20261018, double noise_bandwidth_thz = 10.0,
-        double gain_recovery_time_s = 0.0, double round_trip_time_s = 0.0,
+        double gain_recovery_time_s = 0.0,
         bool profiling_enabled = false, double report_interval_ms = 2000.0, const std::string &name = "edf");
     OpticalOutputs propagate(const OpticalInputs& input_optical_fields) override;//传播时会推进随机数生成器状态
     void reset_noise();//恢复初始随机种子，便于重复实验
@@ -25,7 +25,6 @@ private:
     double m_E_sat;//饱和脉冲能量pJ
     double m_length;//长度m
     double m_gain_recovery_time_s;//无信号时的增益恢复时间s，0表示关闭动态增益
-    double m_round_trip_time_s;//光场往返一圈的时间s，不是采样步长或UI刷新间隔
     double m_gain_per_m;//当前增益m^-1，跨圈保存，初始为小信号增益
     double m_gain_bandwidth_thz;//增益系数谱的高斯半高全宽THz
     double m_noise_bandwidth_thz;//噪声功率谱的高斯半高全宽THz，不影响信号增益

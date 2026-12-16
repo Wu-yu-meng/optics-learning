@@ -53,7 +53,7 @@
             "parameters": {
                 "g_0_per_m": 0.4,
                 "saturation_energy_pj": 1000.0,
-                "gain_recovery_time_s": 5.0e-6,
+                "gain_recovery_time_s": 5.0e-9,
                 "length_m": 1.0,
                 "gain_bandwidth_thz": 4.0,
                 "noise_energy_pj_per_pass": 1.0e-6,
@@ -149,7 +149,6 @@
     "basic_config": 
     {
         "initial_field_type": "noise",
-        "round_trip_time_s": 2.94e-8,
         "scientific_constants": 
         {
             "light_speed": 299792458.0
