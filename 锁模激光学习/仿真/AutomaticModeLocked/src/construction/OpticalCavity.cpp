@@ -4,6 +4,8 @@
 #include "communication/messages/CavityStoppedMessage.hpp"
 #include "communication/messages/RandomSearchResultMessage.hpp"
 #include "communication/messages/EPCSettingsMessage.hpp"
+#include "communication/messages/BirefringenceSettingsMessage.hpp"
+#include "optical_element/artificial/RandomBirefringence.hpp"
 #include <chrono>
 #include <functional>
 #include <iostream>
@@ -22,6 +24,7 @@ OpticalCavity::OpticalCavity(Channel<CavityMessage> &cavity_channel, Channel<UIM
 
 void OpticalCavity::run()
 {
+    publish_element_settings();//UI完成订阅后，返回启动时实际使用的控制参数。
     publish_observations();//发布已经初始化的观测点画面。
     while (!m_stopped)
     {
@@ -150,19 +153,7 @@ void OpticalCavity::apply_command()
     //返回整批指令处理后的实际设置，避免在途的手动指令与较早的自动反馈使滑动条失去同步。
     if (!messages.empty() && !m_stopped)
     {
-        std::vector<random_search::EPCSetting> epc_settings;
-        for (const Element &element : m_elements)
-        {
-            const EPC *epc = dynamic_cast<const EPC *>(element.element_ptr.get());
-            if (epc != nullptr)
-            {
-                for (const EPC::Retarder &retarder : epc->retarders())
-                {
-                    epc_settings.push_back({element.my_name,retarder.ID,retarder.delta_phase_deg});
-                }
-            }
-        }
-        m_publisher.publish(std::make_shared<EPCSettingsMessage>(epc_settings));
+        publish_element_settings();
     }
 
     //刷新请求统一在指令处理后执行，暂停时也可以调整量程。
@@ -170,6 +161,30 @@ void OpticalCavity::apply_command()
     {
         publish_observations();
     }
+}
+
+void OpticalCavity::publish_element_settings()
+{
+    std::vector<random_search::EPCSetting> epc_settings;
+    for (const Element &element : m_elements)
+    {
+        const EPC *epc = dynamic_cast<const EPC *>(element.element_ptr.get());
+        if (epc != nullptr)
+        {
+            for (const EPC::Retarder &retarder : epc->retarders())
+            {
+                epc_settings.push_back({element.my_name,retarder.ID,retarder.delta_phase_deg});
+            }
+        }
+
+        const RandomBirefringence *birefringence = dynamic_cast<const RandomBirefringence *>(element.element_ptr.get());
+        if (birefringence != nullptr)
+        {
+            m_publisher.publish(std::make_shared<BirefringenceSettingsMessage>(element.my_name,
+                birefringence->orientation_deg(),birefringence->delta_phase_deg()));
+        }
+    }
+    m_publisher.publish(std::make_shared<EPCSettingsMessage>(epc_settings));
 }
 
 // 腔内光运行一次

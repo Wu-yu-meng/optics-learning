@@ -36,6 +36,21 @@
             }
         },
         {
+            "name": "birefringence1",
+            "type": "RandomBirefringence",
+            "parameters": {
+                "enabled": true,
+                "orientation_min_deg": 0.0,
+                "orientation_max_deg": 180.0,
+                "delta_phase_min_deg": 0.0,
+                "delta_phase_max_deg": 360.0,
+                "random_seed": 20261217
+            },
+            "connections": {
+                "in": "epc1-out"
+            }
+        },
+        {
             "name": "smf1",
             "type": "SMF",
             "parameters": {
@@ -44,7 +59,7 @@
                 "beta2_ps2_per_km": -21.7
             },
             "connections": {
-                "in": "epc1-out"
+                "in": "birefringence1-out"
             }
         },
         {
@@ -69,7 +84,7 @@
             "name": "gain_balancer1",
             "type": "CircularGainBalancer",
             "parameters": {
-                "enabled": true,
+                "enabled": false,
                 "strength": 1.0
             },
             "connections": {

@@ -1,6 +1,7 @@
 #include "UI/UIManager.hpp"
 #include "json/ReJson.hpp"
 #include "communication/messages/SetEPCPhaseMessage.hpp"
+#include "communication/messages/RandomizeBirefringenceMessage.hpp"
 #include "communication/messages/AutoSizeMessage.hpp"
 #include "communication/messages/PowerViewMessage.hpp"
 #include "communication/messages/SetRunningMessage.hpp"
@@ -56,10 +57,18 @@ UIManager::UIManager(const std::string &config_path,Channel<UIMessage> &ui_chann
     cv::setWindowTitle(m_control_window,"Cavity controls | Space: run/pause | D: step | A: AUTO | Q/Esc: quit");
     cv::imshow(m_control_window,cv::Mat(150,800,CV_8UC3,cv::Scalar(28,28,28)));
 
-    //只读取EPC的界面配置，不持有器件实例。
+    //只读取器件的界面配置，不持有器件实例。
     for (const cv::FileNode &element_config : config.config_["elements"])
     {
-        if (static_cast<std::string>(element_config["type"]) != "EPC")
+        const std::string type = static_cast<std::string>(element_config["type"]);
+        if (type == "RandomBirefringence")
+        {
+            BirefringenceControl control;
+            control.element_name = static_cast<std::string>(element_config["name"]);
+            control.enabled = static_cast<int>(element_config["parameters"]["enabled"]) != 0;
+            m_birefringence_controls.push_back(std::move(control));
+        }
+        if (type != "EPC")
         {
             continue;
         }
@@ -79,6 +88,15 @@ UIManager::UIManager(const std::string &config_path,Channel<UIMessage> &ui_chann
             m_epc_controls.push_back(std::move(control));
         }
     }
+
+    for (size_t index = 0; index < m_birefringence_controls.size(); ++index)
+    {
+        m_birefringence_controls[index].button = {25,175 + static_cast<int>(m_epc_names.size()) * 25 + static_cast<int>(index) * 55,300,36};
+    }
+    cv::setMouseCallback(m_control_window,[](int event,int x,int y,int,void *data)
+    {
+        static_cast<UIManager *>(data)->handle_control_mouse(event,x,y);
+    },this);
 }
 
 void UIManager::run()
@@ -189,7 +207,7 @@ void UIManager::update()
     const TimingRecorder::Clock::time_point submitted = TimingRecorder::Clock::now();
     m_timings.add("instruments_submit",submit_started,submitted);
 
-    cv::Mat control_image(175 + static_cast<int>(m_epc_names.size()) * 25,800,CV_8UC3,cv::Scalar(28,28,28));
+    cv::Mat control_image(175 + static_cast<int>(m_epc_names.size()) * 25 + static_cast<int>(m_birefringence_controls.size()) * 55,800,CV_8UC3,cv::Scalar(28,28,28));
     const cv::Scalar foreground(225,225,225);
     cv::putText(control_image,m_running ? "RUNNING" : "PAUSED",{25,35},cv::FONT_HERSHEY_SIMPLEX,0.7,foreground,1,cv::LINE_AA);
     cv::putText(control_image,"Space: run/pause    D: single step",{25,70},cv::FONT_HERSHEY_SIMPLEX,0.55,foreground,1,cv::LINE_AA);
@@ -199,6 +217,16 @@ void UIManager::update()
     {
         cv::putText(control_image,"EPC" + std::to_string(index) + ": " + m_epc_names[index],
                     {25,175 + static_cast<int>(index) * 25},cv::FONT_HERSHEY_SIMPLEX,0.5,foreground,1,cv::LINE_AA);
+    }
+    for (const BirefringenceControl &control : m_birefringence_controls)
+    {
+        const cv::Scalar color = control.enabled ? foreground : cv::Scalar(110,110,110);
+        cv::rectangle(control_image,control.button,cv::Scalar(65,65,65),cv::FILLED);
+        cv::rectangle(control_image,control.button,color,1,cv::LINE_AA);
+        cv::putText(control_image,"Randomize " + control.element_name,control.button.tl() + cv::Point(10,24),
+                    cv::FONT_HERSHEY_SIMPLEX,0.5,color,1,cv::LINE_AA);
+        cv::putText(control_image,control.enabled ? control.settings : "Disabled in config",
+                    {340,control.button.y + 24},cv::FONT_HERSHEY_SIMPLEX,0.45,color,1,cv::LINE_AA);
     }
     cv::imshow(m_control_window,control_image);
     m_timings.add("controls_draw_and_submit",submitted,TimingRecorder::Clock::now());
@@ -249,6 +277,18 @@ void UIManager::set_epc_settings(const std::vector<random_search::EPCSetting> &e
     }
 }
 
+void UIManager::set_birefringence_settings(const std::string &element_name,double orientation_deg,double delta_phase_deg)
+{
+    for (BirefringenceControl &control : m_birefringence_controls)
+    {
+        if (control.element_name == element_name)
+        {
+            control.settings = cv::format("Axis: %.2f deg  Phase: %.2f deg",orientation_deg,delta_phase_deg);
+            return;
+        }
+    }
+}
+
 void UIManager::report_feedback(size_t loop_count,bool is_locked,const std::vector<random_search::EPCSetting> &measured_epc_settings)
 {
     m_feedback_status = "Search RT " + std::to_string(loop_count) + ": previous settings "
@@ -271,6 +311,23 @@ void UIManager::request_stop()
 {
     m_publisher.publish(std::make_shared<StopMessage>());
     m_stop_requested = true;
+}
+
+void UIManager::handle_control_mouse(int event,int x,int y)
+{
+    if (m_stop_requested || m_stopped || event != cv::EVENT_LBUTTONDOWN)
+    {
+        return;
+    }
+
+    for (const BirefringenceControl &control : m_birefringence_controls)
+    {
+        if (control.enabled && control.button.contains({x,y}))
+        {
+            m_publisher.publish(std::make_shared<RandomizeBirefringenceMessage>(control.element_name));
+            return;
+        }
+    }
 }
 
 void UIManager::handle_mouse(Window &window,int event,int x,int y,int flags)

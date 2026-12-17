@@ -10,6 +10,7 @@
 #include "optical_element/OC.hpp"
 #include "optical_element/PDISO.hpp"
 #include "optical_element/artificial/CircularGainBalancer.hpp"
+#include "optical_element/artificial/RandomBirefringence.hpp"
 #include "instrument/VirtualOpticalPowerVisualizer.hpp"
 #include "instrument/OpticalSpectrumAnalyzer.hpp"
 #include "instrument/Oscilloscope.hpp"
@@ -159,6 +160,16 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel, Channel<UIM
         {
             element.element_ptr = std::make_unique<CircularGainBalancer>(
                 static_cast<double>(parameters["strength"]),
+                static_cast<int>(parameters["enabled"]) != 0);
+        }
+        else if (type == "RandomBirefringence")
+        {
+            element.element_ptr = std::make_unique<RandomBirefringence>(
+                static_cast<double>(parameters["orientation_min_deg"]),
+                static_cast<double>(parameters["orientation_max_deg"]),
+                static_cast<double>(parameters["delta_phase_min_deg"]),
+                static_cast<double>(parameters["delta_phase_max_deg"]),
+                static_cast<std::uint64_t>(static_cast<double>(parameters["random_seed"])),
                 static_cast<int>(parameters["enabled"]) != 0);
         }
         else

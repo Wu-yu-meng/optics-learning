@@ -33,6 +33,7 @@ private:
     OpticalCavity(Channel<CavityMessage> &cavity_channel, Channel<UIMessage> &ui_channel, const ReJson &config);//构造接收和发布端点
 
     void apply_command();//调度指令
+    void publish_element_settings();//发布控制器件实际使用的参数
     void calculate_once();//计算一圈光场传播
     void publish_observations(std::chrono::steady_clock::time_point calculation_started = {});//测量各观测点并发布仪器画面
     void apply_feedback();//进行反馈

@@ -22,12 +22,14 @@ public:
                    std::chrono::steady_clock::time_point calculation_started,size_t loop_count);//由画面消息更新图片
     void report_result(bool success,const std::string &reason);//显示指令执行结果
     void set_epc_settings(const std::vector<random_search::EPCSetting> &epc_settings);//同步计算线程自动调整后的EPC滑动条
+    void set_birefringence_settings(const std::string &element_name,double orientation_deg,double delta_phase_deg);//回显实际使用的双折射参数
     void report_feedback(size_t loop_count,bool is_locked,const std::vector<random_search::EPCSetting> &measured_epc_settings);//显示旧设置的判据结果
     void stop();//收到计算线程结束通知后退出UI循环
 private:
     void update();//接收整批消息，刷新各仪器的最新画面
     void handle_key(int key);//按键转化为指令
     void request_stop();//通知计算线程终止
+    void handle_control_mouse(int event,int x,int y);//控制面板按钮转化为指令
 
     Channel<UIMessage>::Publisher m_publisher;//发布UI指令
     Channel<CavityMessage>::Subscriber m_subscriber;//接收计算结果
@@ -60,6 +62,15 @@ private:
     };
     std::vector<EPCControl> m_epc_controls;//各EPC通道的滑动条
     std::vector<std::string> m_epc_names;//控制面板中的EPC名称
+
+    struct BirefringenceControl
+    {
+        std::string element_name;//配置中的双折射扰动器名称
+        bool enabled;//关闭的器件不响应随机化按钮
+        cv::Rect button;//控制面板图片中的按钮范围
+        std::string settings = "Waiting for settings";//计算线程确认的参数
+    };
+    std::vector<BirefringenceControl> m_birefringence_controls;//每个扰动器对应一个随机化按钮
     std::string m_control_window = "CavityControls";//控制面板标识
     std::string m_feedback_status;//最近一次随机搜索的判据结果
 

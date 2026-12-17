@@ -68,13 +68,25 @@
 
 这类人工器件的头文件统一放在 `include/optical_element/artificial/`，源文件放在 `src/optical_element/artificial/`。
 
-配置中已加入 `gain_balancer1`，类型为 `CircularGainBalancer`，当前顺序为 `EPC -> SMF -> EDF -> CircularGainBalancer -> OC -> PDISO`。这是人工反馈实验器件，使用单个原始采样窗口映射一个完整圆周，不复制光场、不扩大传播窗口。
+配置中已加入 `gain_balancer1`，类型为 `CircularGainBalancer`，连接在EDF和OC之间。这是人工反馈实验器件，使用单个原始采样窗口映射一个完整圆周，不复制光场、不扩大传播窗口。
 
 令 `P[j]=|Ax[j]|²+|Ay[j]|²`、`theta[j]=2*pi*j/N`，计算归一化能量重心 `Z=sum(P[j]*exp(i*theta[j]))/sum(P[j])`。使用 `h[j]=-strength*Re(Z*exp(-i*theta[j]))`，两个偏振的场振幅均乘 `exp(h[j]/2)`，随后整体乘 `sqrt(Ein/Eout)` 保持输入总能量。重心所在一侧受到抑制，对侧得到放大，作用幅度随重心偏移增大；局部相位、偏振方向和采样网格保持不变。圆周坐标按N缓存，每次传播只做逐点运算，不增加FFT。
 
-`parameters.enabled` 当前为 `true`，`strength` 当前为 `0.1`，是每次传播的无量纲调节强度。正值越大，单次调节越强；设 `enabled=false` 或 `strength=0` 时完全直通，可直接做消融，其余器件参数不变。全零光场保持为零。
+`parameters.enabled` 控制是否启用，`strength` 是每次传播的无量纲调节强度。正值越大，单次调节越强；设 `enabled=false` 或 `strength=0` 时完全直通，可直接做消融，其余器件参数不变。全零光场保持为零。
 
 该器件调整已有光场的能量分布，不直接重排脉冲位置，也不会在严格为零的位置生成光。圆周重心只是能量分布的一阶特征：等能量的对径脉冲簇和连续光都可能重心居中，因此不能把重心居中视为等间隔锁模，也不保证所有初始分布的重心都会严格向圆心移动。需结合脉冲位置与能量的演化判断效果。
+
+随机双折射扰动器：
+
+`RandomBirefringence` 放在上述 `artificial` 目录中，配置名称为 `birefringence1`，连接在EPC之后、SMF之前。初始使用单位矩阵，主轴角度和相位差均为0，不施加扰动；首次点击随机化按钮后才生成并应用扰动。`parameters.enabled=false` 时始终完全直通且按钮禁用；当前为true，允许手动随机化。
+
+构造时只初始化独立的 `random_seed`，不消耗随机序列。调用 `randomize()` 时分别均匀抽取主轴角度 `orientation_deg` 和相位差 `delta_phase_deg`，范围由 `orientation_min_deg`、`orientation_max_deg` 和 `delta_phase_min_deg`、`delta_phase_max_deg` 指定，单位均为deg。当前范围分别为 `[0,180)` 和 `[0,360)`，种子为20261217。同一种子、同一范围可复现相同的随机序列；范围上下限相等时固定为该值。范围需满足下限不大于上限。
+
+矩阵为 `B=T.transpose()*diag(exp(-i*delta/2),exp(i*delta/2))*T`，其中 `T=[[cos(theta),sin(theta)],[-sin(theta),cos(theta)]]`。相位差沿用EPC的 `fi(y)-fi(x)` 约定，并去掉共同的整体相位。它是无损、与频率无关的线性延迟器：所有时间采样共用一个矩阵，保持逐点总功率与总能量，不增加FFT；没有加入偏振相关损耗、偏振模色散或SMF内部的分布式双折射，也不是对所有酉矩阵做均匀采样。
+
+`propagate()` 不抽样，因此扰动保持固定，直到主动随机化。EPC滑动条所在的控制窗口中，每个扰动器提供一个 `Randomize 器件名` 按钮；每次鼠标左键点击发送一条指令，由计算线程在两圈之间执行一次 `randomize()`。按钮右侧的 `Axis` 和 `Phase` 显示计算线程确认的主轴角度和相位差，启动时也会同步初始参数。暂停时可点击，光场在下一次传播时使用新矩阵，不会因点击而额外运行一圈。`enabled=false` 的器件按钮变灰，不发送随机化指令。
+
+后续训练时，可在每次搜索回合开始调用 `randomize()` 生成下一组扰动，整个回合内保持不变；`randomize(seed)` 重设随机种子并生成一组扰动。通过 `orientation_deg()`、`delta_phase_deg()` 和 `jones_matrix()` 可记录当前参数和矩阵。器件操作均由计算线程执行，尚未加入强化学习调度。
 
 SMF的ONNX和OpenVINO快速验证：
 
