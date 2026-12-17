@@ -66,6 +66,17 @@
             }
         },
         {
+            "name": "gain_balancer1",
+            "type": "CircularGainBalancer",
+            "parameters": {
+                "enabled": true,
+                "strength": 1.0
+            },
+            "connections": {
+                "in": "edf1-out"
+            }
+        },
+        {
             "name": "oc1",
             "type": "OC",
             "parameters": {
@@ -73,7 +84,7 @@
                 "power_transmittance": 0.98
             },
             "connections": {
-                "in": "edf1-out"
+                "in": "gain_balancer1-out"
             }
         },
         {

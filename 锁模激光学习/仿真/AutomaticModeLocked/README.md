@@ -64,6 +64,18 @@
 - 时间窗最多显示64个周期，最小为两个采样间隔。超出原始窗口时，周期性重复当前光场；周期是`sample_size*sample_stride`，拼接边界用棕橙色竖向虚线标记。这是显示拼接，不代表额外的传播或历史记录。
 - 顶部的峰值和`Window energy`始终取原始单个采样窗口，重复显示不会增加测量能量或影响反馈算法。
 
+人工圆周增益均衡器：
+
+这类人工器件的头文件统一放在 `include/optical_element/artificial/`，源文件放在 `src/optical_element/artificial/`。
+
+配置中已加入 `gain_balancer1`，类型为 `CircularGainBalancer`，当前顺序为 `EPC -> SMF -> EDF -> CircularGainBalancer -> OC -> PDISO`。这是人工反馈实验器件，使用单个原始采样窗口映射一个完整圆周，不复制光场、不扩大传播窗口。
+
+令 `P[j]=|Ax[j]|²+|Ay[j]|²`、`theta[j]=2*pi*j/N`，计算归一化能量重心 `Z=sum(P[j]*exp(i*theta[j]))/sum(P[j])`。使用 `h[j]=-strength*Re(Z*exp(-i*theta[j]))`，两个偏振的场振幅均乘 `exp(h[j]/2)`，随后整体乘 `sqrt(Ein/Eout)` 保持输入总能量。重心所在一侧受到抑制，对侧得到放大，作用幅度随重心偏移增大；局部相位、偏振方向和采样网格保持不变。圆周坐标按N缓存，每次传播只做逐点运算，不增加FFT。
+
+`parameters.enabled` 当前为 `true`，`strength` 当前为 `0.1`，是每次传播的无量纲调节强度。正值越大，单次调节越强；设 `enabled=false` 或 `strength=0` 时完全直通，可直接做消融，其余器件参数不变。全零光场保持为零。
+
+该器件调整已有光场的能量分布，不直接重排脉冲位置，也不会在严格为零的位置生成光。圆周重心只是能量分布的一阶特征：等能量的对径脉冲簇和连续光都可能重心居中，因此不能把重心居中视为等间隔锁模，也不保证所有初始分布的重心都会严格向圆心移动。需结合脉冲位置与能量的演化判断效果。
+
 SMF的ONNX和OpenVINO快速验证：
 
 将`basic_config.SMF.backend`设为`openvino`，整根SMF的分段FFT色散和Kerr在一次推理中完成。时域和接口使用FP16，频谱运算使用FP32。启动时自动按当前参数和采样网格检查模型，不匹配则重新导出，匹配则复用。具体命令、数值比较与精度说明见[导出工具说明](tools/smf_openvino/README.md)。设为`fft`可恢复原有计算路径。

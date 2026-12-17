@@ -9,6 +9,7 @@
 #include "optical_element/EPC.hpp"
 #include "optical_element/OC.hpp"
 #include "optical_element/PDISO.hpp"
+#include "optical_element/artificial/CircularGainBalancer.hpp"
 #include "instrument/VirtualOpticalPowerVisualizer.hpp"
 #include "instrument/OpticalSpectrumAnalyzer.hpp"
 #include "instrument/Oscilloscope.hpp"
@@ -153,6 +154,12 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel, Channel<UIM
         else if (type == "PDISO")
         {
             element.element_ptr = std::make_unique<PDISO>(static_cast<double>(parameters["transmission_axis_angle_deg"]));
+        }
+        else if (type == "CircularGainBalancer")
+        {
+            element.element_ptr = std::make_unique<CircularGainBalancer>(
+                static_cast<double>(parameters["strength"]),
+                static_cast<int>(parameters["enabled"]) != 0);
         }
         else
         {
