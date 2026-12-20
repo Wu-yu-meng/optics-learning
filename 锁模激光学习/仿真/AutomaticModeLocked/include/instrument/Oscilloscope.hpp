@@ -13,6 +13,8 @@ public:
 
     cv::Mat measure(size_t loop_count,const OpticalField &optical_field) override;//返回电压图片。
     Photodetector::Measurement measure(const OpticalField &optical_field) const;//返回数值结果。
+    Photodetector::Measurement measure(const OpticalField &optical_field,size_t loop_count) const;//按圈号刷新数值观测噪声。
+    void reset_noise(unsigned int random_seed);//回合开始时重设观测噪声。
     void auto_size() override;
     TimeTracePlot *time_plot() override;
     const std::string &name() const override;

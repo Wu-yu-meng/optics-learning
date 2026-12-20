@@ -10,6 +10,8 @@ public:
     explicit Builder(const std::string &config_path);
 
     OpticalCavity build(Channel<CavityMessage> &cavity_channel, Channel<UIMessage> &ui_channel);//创建激光腔
+    OpticalCavity build(Channel<CavityMessage> &cavity_channel,Channel<UIMessage> &ui_channel,
+                        Channel<RLRequest> &request_channel,Channel<RLResult> &result_channel);//增加强化学习端点
 private:
     ReJson m_config;
     std::string m_config_path;

@@ -18,6 +18,7 @@ public:
         bool profiling_enabled = false, double report_interval_ms = 2000.0, const std::string &name = "edf");
     OpticalOutputs propagate(const OpticalInputs& input_optical_fields) override;//传播时会推进随机数生成器状态
     void reset_noise();//恢复初始随机种子，便于重复实验
+    void reset(std::uint64_t random_seed);//恢复初始增益并重设噪声，不重建FFT缓冲区
 
 private:
     void prepare_buffers(Eigen::Index sample_size, double sample_stride_fs);//网格变化时更新缓冲区和固定频谱

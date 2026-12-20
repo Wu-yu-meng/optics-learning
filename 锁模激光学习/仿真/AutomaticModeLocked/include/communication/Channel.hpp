@@ -1,7 +1,9 @@
 #pragma once
 #include <deque>
+#include <condition_variable>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -17,6 +19,8 @@ private:
     struct SubscriberState
     {
         std::mutex mutex;
+        std::condition_variable available;
+        bool closed = false;
         MessageQueue messages;
     };
 
@@ -29,6 +33,11 @@ public:
         void publish(const DataPtr &data) const
         {
             m_channel.publish(data);
+        }
+
+        void close() const
+        {
+            m_channel.close();
         }
 
     private:
@@ -61,6 +70,16 @@ public:
             return messages;
         }
 
+        //等待新消息或通道关闭，关闭且队列为空时返回空队列。
+        MessageQueue wait_receive()
+        {
+            std::unique_lock<std::mutex> lock(m_state->mutex);
+            m_state->available.wait(lock,[this] { return m_state->closed || !m_state->messages.empty(); });
+            MessageQueue messages;
+            messages.swap(m_state->messages);
+            return messages;
+        }
+
     private:
         explicit Subscriber(std::shared_ptr<SubscriberState> state)
             : m_state(std::move(state))
@@ -84,6 +103,7 @@ public:
     {
         std::shared_ptr<SubscriberState> state = std::make_shared<SubscriberState>();
         std::lock_guard<std::mutex> lock(m_mutex);
+        state->closed = m_closed;
         m_subscribers.emplace_back(state);
         return Subscriber(std::move(state));
     }
@@ -98,6 +118,10 @@ public:
 
         //串行投递，保证各订阅者看到相同的发布顺序。
         std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_closed)
+        {
+            throw std::runtime_error("[Channel]通道已关闭");
+        }
         typename std::vector<std::weak_ptr<SubscriberState>>::iterator subscriber = m_subscribers.begin();
         while (subscriber != m_subscribers.end())
         {
@@ -112,11 +136,31 @@ public:
                 std::lock_guard<std::mutex> subscriber_lock(state->mutex);
                 state->messages.push_back(data);
             }
+            state->available.notify_all();
             ++subscriber;
+        }
+    }
+
+    //关闭后唤醒全部等待者，已发布的消息仍可读取。
+    void close()
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_closed = true;
+        for (const std::weak_ptr<SubscriberState> &subscriber : m_subscribers)
+        {
+            if (const std::shared_ptr<SubscriberState> state = subscriber.lock())
+            {
+                {
+                    std::lock_guard<std::mutex> subscriber_lock(state->mutex);
+                    state->closed = true;
+                }
+                state->available.notify_all();
+            }
         }
     }
 
 private:
     std::mutex m_mutex;
+    bool m_closed = false;
     std::vector<std::weak_ptr<SubscriberState>> m_subscribers;
 };

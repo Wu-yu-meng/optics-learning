@@ -73,6 +73,16 @@ const Photodetector::Parameters &Photodetector::parameters() const
     return m_parameters;
 }
 
+void Photodetector::reset_noise(unsigned int random_seed)
+{
+    m_parameters.noise_seed = random_seed;
+    m_observation_id = 0;
+    if (m_empirical)
+    {
+        m_empirical->reset_noise(random_seed);
+    }
+}
+
 double Photodetector::response_time_s() const
 {
     return m_parameters.load_resistance_ohm * m_parameters.junction_capacitance_f * m_parameters.response_time_scale;

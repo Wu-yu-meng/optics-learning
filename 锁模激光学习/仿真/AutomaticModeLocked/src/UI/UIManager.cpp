@@ -1,12 +1,12 @@
 #include "UI/UIManager.hpp"
 #include "json/ReJson.hpp"
-#include "communication/messages/SetEPCPhaseMessage.hpp"
-#include "communication/messages/RandomizeBirefringenceMessage.hpp"
-#include "communication/messages/AutoSizeMessage.hpp"
-#include "communication/messages/PowerViewMessage.hpp"
-#include "communication/messages/SetRunningMessage.hpp"
-#include "communication/messages/SingleStepMessage.hpp"
-#include "communication/messages/StopMessage.hpp"
+#include "communication/ui/SetEPCPhaseMessage.hpp"
+#include "communication/ui/RandomizeBirefringenceMessage.hpp"
+#include "communication/ui/AutoSizeMessage.hpp"
+#include "communication/ui/PowerViewMessage.hpp"
+#include "communication/ui/SetRunningMessage.hpp"
+#include "communication/ui/SingleStepMessage.hpp"
+#include "communication/ui/StopMessage.hpp"
 #include "instrument/OpticalPowerPlot.hpp"
 #include <algorithm>
 #include <cmath>
@@ -188,6 +188,11 @@ void UIManager::update()
     //只在数值变化时发送指令，UI不直接修改计算线程的EPC。
     for (EPCControl &control : m_epc_controls)
     {
+        if (m_training)
+        {
+            cv::setTrackbarPos(control.trackbar_name,m_control_window,control.last_phase_deg);
+            continue;
+        }
         const int phase_deg = cv::getTrackbarPos(control.trackbar_name,m_control_window);
         if (phase_deg != control.last_phase_deg)
         {
@@ -209,7 +214,7 @@ void UIManager::update()
 
     cv::Mat control_image(175 + static_cast<int>(m_epc_names.size()) * 25 + static_cast<int>(m_birefringence_controls.size()) * 55,800,CV_8UC3,cv::Scalar(28,28,28));
     const cv::Scalar foreground(225,225,225);
-    cv::putText(control_image,m_running ? "RUNNING" : "PAUSED",{25,35},cv::FONT_HERSHEY_SIMPLEX,0.7,foreground,1,cv::LINE_AA);
+    cv::putText(control_image,m_training ? "RL CONTROL" : (m_running ? "RUNNING" : "PAUSED"),{25,35},cv::FONT_HERSHEY_SIMPLEX,0.7,foreground,1,cv::LINE_AA);
     cv::putText(control_image,"Space: run/pause    D: single step",{25,70},cv::FONT_HERSHEY_SIMPLEX,0.55,foreground,1,cv::LINE_AA);
     cv::putText(control_image,"A: AUTO all instruments    Q/Esc: quit",{25,105},cv::FONT_HERSHEY_SIMPLEX,0.55,foreground,1,cv::LINE_AA);
     cv::putText(control_image,m_feedback_status,{25,140},cv::FONT_HERSHEY_SIMPLEX,0.5,foreground,1,cv::LINE_AA);
@@ -220,7 +225,7 @@ void UIManager::update()
     }
     for (const BirefringenceControl &control : m_birefringence_controls)
     {
-        const cv::Scalar color = control.enabled ? foreground : cv::Scalar(110,110,110);
+        const cv::Scalar color = control.enabled && !m_training ? foreground : cv::Scalar(110,110,110);
         cv::rectangle(control_image,control.button,cv::Scalar(65,65,65),cv::FILLED);
         cv::rectangle(control_image,control.button,color,1,cv::LINE_AA);
         cv::putText(control_image,"Randomize " + control.element_name,control.button.tl() + cv::Point(10,24),
@@ -266,7 +271,7 @@ void UIManager::set_epc_settings(const std::vector<random_search::EPCSetting> &e
             if (control.element_name == setting.element_name && control.channel == setting.channel)
             {
                 //保留尚未发出的手动拖动；程序同步滑动条时同时更新记录，避免反向发送指令。
-                if (cv::getTrackbarPos(control.trackbar_name,m_control_window) == control.last_phase_deg)
+                if (m_training || cv::getTrackbarPos(control.trackbar_name,m_control_window) == control.last_phase_deg)
                 {
                     control.last_phase_deg = static_cast<int>(std::lround(setting.phase_deg));
                     cv::setTrackbarPos(control.trackbar_name,m_control_window,control.last_phase_deg);
@@ -307,6 +312,12 @@ void UIManager::stop()
     m_stopped = true;
 }
 
+void UIManager::set_training(bool active)
+{
+    m_training = active;
+    m_running = false;
+}
+
 void UIManager::request_stop()
 {
     m_publisher.publish(std::make_shared<StopMessage>());
@@ -315,7 +326,7 @@ void UIManager::request_stop()
 
 void UIManager::handle_control_mouse(int event,int x,int y)
 {
-    if (m_stop_requested || m_stopped || event != cv::EVENT_LBUTTONDOWN)
+    if (m_stop_requested || m_stopped || m_training || event != cv::EVENT_LBUTTONDOWN)
     {
         return;
     }
@@ -401,11 +412,13 @@ void UIManager::handle_key(int key)
     }
     else if (key == ' ')
     {
+        if (m_training) return;
         m_running = !m_running;
         m_publisher.publish(std::make_shared<SetRunningMessage>(m_running));
     }
     else if (key == 'd' || key == 'D')
     {
+        if (m_training) return;
         m_running = false;
         m_publisher.publish(std::make_shared<SingleStepMessage>());
     }

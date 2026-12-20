@@ -54,6 +54,13 @@ EmpiricalPhotodetector::EmpiricalPhotodetector(const Photodetector::Parameters &
     }
 }
 
+void EmpiricalPhotodetector::reset_noise(unsigned int random_seed)
+{
+    m_parameters.noise_seed = random_seed;
+    m_noise.resize(0);
+    m_noise_observation_id = std::numeric_limits<size_t>::max();
+}
+
 void EmpiricalPhotodetector::prepare_noise(Eigen::Index sample_size,size_t observation_id) const
 {
     if (m_noise.size() == sample_size && m_noise_observation_id == observation_id)

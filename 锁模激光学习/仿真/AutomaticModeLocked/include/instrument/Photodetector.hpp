@@ -40,6 +40,7 @@ public:
     ~Photodetector();
     Measurement measure(const OpticalField &optical_field) const;
     Measurement measure(const OpticalField &optical_field,size_t observation_id) const;//不同圈更新噪声，同一圈重绘复用。
+    void reset_noise(unsigned int random_seed);//回合开始时重设观测噪声
     const Parameters &parameters() const;
     double response_time_s() const;//RC模式的时间常数，单位s。
 

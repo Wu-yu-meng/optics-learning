@@ -1,10 +1,10 @@
 #include "construction/OpticalCavity.hpp"
-#include "communication/messages/CommandResultMessage.hpp"
-#include "communication/messages/InstrumentFrameMessage.hpp"
-#include "communication/messages/CavityStoppedMessage.hpp"
-#include "communication/messages/RandomSearchResultMessage.hpp"
-#include "communication/messages/EPCSettingsMessage.hpp"
-#include "communication/messages/BirefringenceSettingsMessage.hpp"
+#include "communication/cavity/CommandResultMessage.hpp"
+#include "communication/cavity/InstrumentFrameMessage.hpp"
+#include "communication/cavity/CavityStoppedMessage.hpp"
+#include "communication/cavity/RandomSearchResultMessage.hpp"
+#include "communication/cavity/EPCSettingsMessage.hpp"
+#include "communication/cavity/BirefringenceSettingsMessage.hpp"
 #include "optical_element/artificial/RandomBirefringence.hpp"
 #include <chrono>
 #include <functional>
@@ -17,6 +17,7 @@ OpticalCavity::OpticalCavity(Channel<CavityMessage> &cavity_channel, Channel<UIM
     : m_subscriber(ui_channel.create_subscriber()),
       m_publisher(cavity_channel.create_publisher()),
       m_random_search(config),
+      m_config(config),
       m_feedback_enabled(static_cast<int>(config.config_["random_search"]["enabled"]) != 0)
 {
     m_timings.configure(config.config_["profiling"]);
@@ -25,13 +26,20 @@ OpticalCavity::OpticalCavity(Channel<CavityMessage> &cavity_channel, Channel<UIM
 void OpticalCavity::run()
 {
     publish_element_settings();//UI完成订阅后，返回启动时实际使用的控制参数。
-    publish_observations();//发布已经初始化的观测点画面。
+    if (!m_rl_subscriber || m_rl_render_ui)
+    {
+        publish_observations();//发布已经初始化的观测点画面。
+    }
     while (!m_stopped)
     {
 
         const bool was_running = m_running;
         const std::chrono::steady_clock::time_point command_started = std::chrono::steady_clock::now();
         apply_command();//处理UI的指令
+        if (!m_stopped)
+        {
+            apply_rl_requests();//强化学习请求使用独立通道。
+        }
         if (was_running || m_running)
         {
             m_timings.add("commands",command_started,std::chrono::steady_clock::now());
@@ -40,7 +48,11 @@ void OpticalCavity::run()
         {
             break;
         }
-        if (m_running)
+        if (m_pending_rl_step)
+        {
+            advance_rl_step();
+        }
+        else if (m_running && !m_rl_active)
         {
             run_once();//运行一次计算
         }
@@ -50,11 +62,21 @@ void OpticalCavity::run()
         }
     }
     m_publisher.publish(std::make_shared<CavityStoppedMessage>());
+    if (m_rl_publisher)
+    {
+        m_rl_publisher->close();//停止后唤醒等待结果的训练线程。
+    }
     m_timings.flush();
 }
 
 void OpticalCavity::stop()
 {
+    if (m_pending_rl_step)
+    {
+        const PendingRLStep pending = *m_pending_rl_step;
+        m_pending_rl_step.reset();
+        publish_rl_result(pending.request_id,RLRequestType::Step,false,"计算线程已停止",m_loop - pending.start_loop);
+    }
     m_stopped = true;
 }
 
@@ -134,6 +156,10 @@ void OpticalCavity::apply_command()
         std::string reason;
         try
         {
+            if (m_rl_active && !message->allowed_during_training())
+            {
+                throw std::runtime_error("[OpticalCavity]训练期间由强化学习控制器件参数");
+            }
             message->apply(*this);
         }
         catch (const std::exception &error)

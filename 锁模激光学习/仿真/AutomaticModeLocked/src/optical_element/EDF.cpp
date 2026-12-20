@@ -253,3 +253,9 @@ void EDF::reset_noise()
 {
     m_random_engine.seed(m_random_seed);
 }
+
+void EDF::reset(std::uint64_t random_seed)
+{
+    m_time_dependent_gain_per_m = m_time_dependent_gain_0_per_m;
+    m_random_engine.seed(random_seed);
+}

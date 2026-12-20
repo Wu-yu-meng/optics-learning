@@ -434,3 +434,32 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel, Channel<UIM
 
     return cavity;
 }
+
+OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel,Channel<UIMessage> &ui_channel,
+                            Channel<RLRequest> &request_channel,Channel<RLResult> &result_channel)
+{
+    OpticalCavity cavity = build(cavity_channel,ui_channel);
+    cavity.m_rl_subscriber.emplace(request_channel.create_subscriber());
+    cavity.m_rl_publisher.emplace(result_channel.create_publisher());
+
+    const cv::FileNode config = m_config.config_["reinforcement_learning"];
+    const std::string instrument_name = config["instrument"].empty()
+        ? "electrical_output" : static_cast<std::string>(config["instrument"]);
+    cavity.m_rl_epc_name = config["epc"].empty() ? "epc1" : static_cast<std::string>(config["epc"]);
+    cavity.m_rl_render_ui = !config["render_ui"].empty() && static_cast<int>(config["render_ui"]) != 0;
+    cavity.m_rl_instrument = dynamic_cast<Oscilloscope *>(&cavity.get_instrument(instrument_name));
+    cavity.m_rl_epc = dynamic_cast<EPC *>(&cavity.get_element(cavity.m_rl_epc_name));
+    if (cavity.m_rl_instrument == nullptr || cavity.m_rl_epc == nullptr || cavity.m_rl_epc->retarders().size() != 4)
+    {
+        throw std::invalid_argument("[Builder]强化学习需要一个虚拟示波器和一个四通道EPC");
+    }
+    for (const OpticalCavity::Observation &observation : cavity.m_observations)
+    {
+        if (observation.my_name == instrument_name)
+        {
+            cavity.m_rl_source = observation.source;
+            break;
+        }
+    }
+    return cavity;
+}

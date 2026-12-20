@@ -61,6 +61,16 @@ void Oscilloscope::auto_size()
     m_plot.auto_size();
 }
 
+Photodetector::Measurement Oscilloscope::measure(const OpticalField &optical_field,size_t loop_count) const
+{
+    return m_photodetector.measure(optical_field,loop_count);
+}
+
+void Oscilloscope::reset_noise(unsigned int random_seed)
+{
+    m_photodetector.reset_noise(random_seed);
+}
+
 TimeTracePlot *Oscilloscope::time_plot()
 {
     return &m_plot;

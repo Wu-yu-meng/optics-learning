@@ -1,5 +1,6 @@
 #pragma once
 #include "optical_element/EPC.hpp"
+#include "communication/EPCSetting.hpp"
 #include "instrument/VirtualOpticalPowerVisualizer.hpp"
 #include "json/ReJson.hpp"
 #include <deque>
@@ -12,14 +13,7 @@ namespace random_search
 {
 
 //epc的设置（单个通道值）
-struct EPCSetting
-{
-    std::string element_name;
-    int channel;
-    double phase_deg;
-
-    bool operator==(const EPCSetting&) const = default;
-};
+using EPCSetting = ::EPCSetting;
 
 //反馈函数的输入
 struct FeedbackInput

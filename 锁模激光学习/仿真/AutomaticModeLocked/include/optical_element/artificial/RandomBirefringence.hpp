@@ -14,6 +14,7 @@ public:
 
     void randomize();//生成下一组扰动，传播过程中保持不变
     void randomize(std::uint64_t random_seed);//重设随机种子并生成扰动，便于复现实验
+    void reset();//恢复单位矩阵，不施加扰动
     double orientation_deg() const;//本次扰动的主轴角度
     double delta_phase_deg() const;//本次扰动的相位差fi(y)-fi(x)
     const Eigen::Matrix2cd &jones_matrix() const;//本次扰动的琼斯矩阵

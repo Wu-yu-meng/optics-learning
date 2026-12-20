@@ -69,6 +69,13 @@ double RandomBirefringence::orientation_deg() const
     return m_orientation_deg;
 }
 
+void RandomBirefringence::reset()
+{
+    m_orientation_deg = 0.0;
+    m_delta_phase_deg = 0.0;
+    m_jones_matrix.setIdentity();
+}
+
 double RandomBirefringence::delta_phase_deg() const
 {
     return m_delta_phase_deg;

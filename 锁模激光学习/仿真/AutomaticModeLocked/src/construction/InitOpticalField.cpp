@@ -61,6 +61,11 @@ OpticalField init_gauss_optical_field(const cv::FileNode &basic_config)
 
 OpticalField init_noise_optical_field(const cv::FileNode &basic_config)
 {
+    return init_noise_optical_field(basic_config,static_cast<std::uint64_t>(static_cast<double>(basic_config["init_noise_optical_field"]["random_seed"])));
+}
+
+OpticalField init_noise_optical_field(const cv::FileNode &basic_config,std::uint64_t random_seed)
+{
     //噪声和高斯光场共用采样网格，保持传播、反馈和模型导出的采样参数一致。
     const cv::FileNode scientific_constants = basic_config["scientific_constants"];
     const cv::FileNode sampling_config = basic_config["init_gauss_optical_field"];
@@ -72,7 +77,6 @@ OpticalField init_noise_optical_field(const cv::FileNode &basic_config)
     const double sample_stride_fs = static_cast<double>(sampling_config["sample_stride_fs"]);//采样步长fs
     const std::size_t sample_size = static_cast<std::size_t>(static_cast<int>(sampling_config["sample_size"]));//采样数目
     const double noise_energy_pj = static_cast<double>(noise_config["noise_energy_pj"]);//两个偏振方向的总噪声能量pJ
-    const std::uint64_t random_seed = static_cast<std::uint64_t>(static_cast<double>(noise_config["random_seed"]));//随机种子
     const double start_time_fs = -static_cast<double>(sample_size / 2) * sample_stride_fs;//第一个采样点的时间
     const double center_frequency_thz = light_speed_m_per_s / wave_length_nm * 1.0e-3;//中心频率THz
 

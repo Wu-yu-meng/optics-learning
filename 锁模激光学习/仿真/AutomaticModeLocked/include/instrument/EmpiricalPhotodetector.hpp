@@ -10,6 +10,7 @@ class EmpiricalPhotodetector
 public:
     explicit EmpiricalPhotodetector(const Photodetector::Parameters &parameters);
     Photodetector::Measurement measure(const OpticalField &optical_field,size_t observation_id) const;
+    void reset_noise(unsigned int random_seed);//重设观测噪声并清理上一回合的缓存
 
 private:
     void prepare_noise(Eigen::Index sample_size,size_t observation_id) const;

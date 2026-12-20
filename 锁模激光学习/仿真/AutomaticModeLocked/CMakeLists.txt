@@ -48,3 +48,13 @@ target_link_libraries(${project_name} PRIVATE
     opencv_highgui
     Threads::Threads
 )
+
+option(OPTICS_ENABLE_RL_PYTHON "Build the Python reinforcement learning bridge" OFF)
+if(OPTICS_ENABLE_RL_PYTHON)
+    set(PYBIND11_FINDPYTHON ON)
+    find_package(Python COMPONENTS Interpreter Development.Module REQUIRED)
+    find_package(pybind11 CONFIG REQUIRED)
+    pybind11_add_module(optics_rl bindings/optics_rl.cpp)
+    target_link_libraries(optics_rl PRIVATE ${project_name}_lib Threads::Threads)
+    set_target_properties(optics_rl PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/python")
+endif()

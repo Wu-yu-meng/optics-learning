@@ -1,17 +1,24 @@
 #pragma once
 #include "communication/Channel.hpp"
-#include "communication/CavityMessage.hpp"
-#include "communication/UIMessage.hpp"
+#include "communication/cavity/CavityMessage.hpp"
+#include "communication/ui/UIMessage.hpp"
+#include "communication/rl/RLRequest.hpp"
+#include "communication/rl/RLResult.hpp"
 #include "optical_element/OpticalElement.hpp"
 #include "instrument/Instrument.hpp"
 #include "algorithm/RandomSearch.hpp"
 #include "profiling/TimingRecorder.hpp"
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 class Builder;//前向声明
+struct ResetRequest;
+struct StepRequest;
+struct CloseRequest;
+class Oscilloscope;
 
 //OpticalInputs和OpticalOutputs的时间同步应该是在OpticalCavity中进行的
 //同时OpticalCavity还要负责将下一个真正传入器件的OpticalInputs中的映射名称由器件+port的表达改为标准的名称，例如in1,in2
@@ -28,6 +35,9 @@ public:
     void set_running(bool running);//设置连续运行状态，由计算线程调用
     void run_once();//计算一圈、发布观测并进行反馈，由计算线程调用
     void request_observations();//请求刷新当前画面，不推进计算圈数
+    void reset_for_rl(const ResetRequest &request);//重置整腔状态，由计算线程执行
+    void start_rl_step(const StepRequest &request);//应用四通道设置并安排指定圈数
+    void close_rl(const CloseRequest &request);//结束训练和计算线程
 private:
 
     OpticalCavity(Channel<CavityMessage> &cavity_channel, Channel<UIMessage> &ui_channel, const ReJson &config);//构造接收和发布端点
@@ -37,10 +47,32 @@ private:
     void calculate_once();//计算一圈光场传播
     void publish_observations(std::chrono::steady_clock::time_point calculation_started = {});//测量各观测点并发布仪器画面
     void apply_feedback();//进行反馈
+    void apply_rl_requests();//接收独立的强化学习请求
+    void advance_rl_step();//每次主循环只推进一圈，保留UI停止的处理机会
+    void publish_rl_result(std::uint64_t request_id,RLRequestType type,bool success,
+                           const std::string &error = "",size_t advanced_rounds = 0);//发布数值快照
 
     Channel<UIMessage>::Subscriber m_subscriber;//接收UI发出的消息
     Channel<CavityMessage>::Publisher m_publisher;//发布光学腔发出的消息
     random_search::RandomSearch m_random_search;//随机搜索算法
+    ReJson m_config;//保留初始化配置，reset不重载SMF引擎
+    std::optional<Channel<RLRequest>::Subscriber> m_rl_subscriber;
+    std::optional<Channel<RLResult>::Publisher> m_rl_publisher;
+    Oscilloscope *m_rl_instrument = nullptr;//训练使用的数值观测仪器
+    std::string m_rl_source;
+    EPC *m_rl_epc = nullptr;
+    std::string m_rl_epc_name;
+    bool m_rl_active = false;//训练接管期间拒绝UI修改传播参数
+    bool m_rl_ready = false;//成功reset后才能step
+    bool m_rl_render_ui = false;//训练默认不绘图
+    std::uint64_t m_episode_id = 0;
+    struct PendingRLStep
+    {
+        std::uint64_t request_id;
+        size_t start_loop;
+        size_t remaining_rounds;
+    };
+    std::optional<PendingRLStep> m_pending_rl_step;
 
     using g_output_port_name = std::string;//g_output_port_name = 唯一器件名称 + 器件端输出口名 
     using input_port_name = std::string;//input_port_name = 器件输入端口名

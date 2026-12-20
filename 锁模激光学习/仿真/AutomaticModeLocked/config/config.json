@@ -157,6 +157,13 @@
         }
     ],
 
+    "reinforcement_learning": {
+        "instrument": "electrical_output",
+        "epc": "epc1",
+        "step_rounds": 2000,
+        "render_ui": false
+    },
+
     "random_search":
     {
         "enabled": false,

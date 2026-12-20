@@ -1,7 +1,7 @@
 #pragma once
 #include "communication/Channel.hpp"
-#include "communication/UIMessage.hpp"
-#include "communication/CavityMessage.hpp"
+#include "communication/ui/UIMessage.hpp"
+#include "communication/cavity/CavityMessage.hpp"
 #include "algorithm/RandomSearch.hpp"
 #include "profiling/TimingRecorder.hpp"
 #include <opencv2/core.hpp>
@@ -25,6 +25,7 @@ public:
     void set_birefringence_settings(const std::string &element_name,double orientation_deg,double delta_phase_deg);//回显实际使用的双折射参数
     void report_feedback(size_t loop_count,bool is_locked,const std::vector<random_search::EPCSetting> &measured_epc_settings);//显示旧设置的判据结果
     void stop();//收到计算线程结束通知后退出UI循环
+    void set_training(bool active);//训练期间保留观察和停止，关闭手动参数控制
 private:
     void update();//接收整批消息，刷新各仪器的最新画面
     void handle_key(int key);//按键转化为指令
@@ -75,6 +76,7 @@ private:
     std::string m_feedback_status;//最近一次随机搜索的判据结果
 
     bool m_running = false;//UI请求的连续运行状态
+    bool m_training = false;//计算线程已经接管参数控制
     bool m_stop_requested = false;//已发送终止指令，等待计算线程结束
     bool m_stopped = false;//计算线程已经结束
     TimingRecorder m_timings{"UI"};//UI线程与帧延迟分开于计算线程统计
