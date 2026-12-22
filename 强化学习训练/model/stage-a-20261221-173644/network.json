@@ -1,0 +1,19 @@
+{
+  "actor_parameters": 233864,
+  "critic_parameters": 333186,
+  "policy_parameters_including_targets": 900236,
+  "observation_shapes": {
+    "history": [
+      33,
+      264
+    ],
+    "length": [
+      1
+    ]
+  },
+  "action_shape": [
+    4
+  ],
+  "device": "cpu",
+  "architecture": "MultiInputPolicy(\n  (actor): Actor(\n    (features_extractor): HistoryGRUExtractor(\n      (frame_encoder): Sequential(\n        (0): Linear(in_features=264, out_features=128, bias=True)\n        (1): ReLU()\n      )\n      (gru): GRU(128, 128, batch_first=True)\n    )\n    (latent_pi): Sequential(\n      (0): Linear(in_features=128, out_features=256, bias=True)\n      (1): ReLU()\n      (2): Linear(in_features=256, out_features=256, bias=True)\n      (3): ReLU()\n    )\n    (mu): Linear(in_features=256, out_features=4, bias=True)\n    (log_std): Linear(in_features=256, out_features=4, bias=True)\n  )\n  (critic): ContinuousCritic(\n    (features_extractor): HistoryGRUExtractor(\n      (frame_encoder): Sequential(\n        (0): Linear(in_features=264, out_features=128, bias=True)\n        (1): ReLU()\n      )\n      (gru): GRU(128, 128, batch_first=True)\n    )\n    (qf0): Sequential(\n      (0): Linear(in_features=132, out_features=256, bias=True)\n      (1): ReLU()\n      (2): Linear(in_features=256, out_features=256, bias=True)\n      (3): ReLU()\n      (4): Linear(in_features=256, out_features=1, bias=True)\n    )\n    (qf1): Sequential(\n      (0): Linear(in_features=132, out_features=256, bias=True)\n      (1): ReLU()\n      (2): Linear(in_features=256, out_features=256, bias=True)\n      (3): ReLU()\n      (4): Linear(in_features=256, out_features=1, bias=True)\n    )\n  )\n  (critic_target): ContinuousCritic(\n    (features_extractor): HistoryGRUExtractor(\n      (frame_encoder): Sequential(\n        (0): Linear(in_features=264, out_features=128, bias=True)\n        (1): ReLU()\n      )\n      (gru): GRU(128, 128, batch_first=True)\n    )\n    (qf0): Sequential(\n      (0): Linear(in_features=132, out_features=256, bias=True)\n      (1): ReLU()\n      (2): Linear(in_features=256, out_features=256, bias=True)\n      (3): ReLU()\n      (4): Linear(in_features=256, out_features=1, bias=True)\n    )\n    (qf1): Sequential(\n      (0): Linear(in_features=132, out_features=256, bias=True)\n      (1): ReLU()\n      (2): Linear(in_features=256, out_features=256, bias=True)\n      (3): ReLU()\n      (4): Linear(in_features=256, out_features=1, bias=True)\n    )\n  )\n)"
+}

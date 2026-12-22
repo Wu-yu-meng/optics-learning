@@ -1,0 +1,42 @@
+{
+  "simulation_config": "锁模激光学习/仿真/AutomaticModeLocked/config/config.json",
+  "total_timesteps": 8,
+  "seed": 20261221,
+  "device": "cuda",
+  "checkpoint_freq": 4,
+  "stop_margin_seconds": 120,
+  "env": {
+    "preprocessing": {"clip": 8.0},
+    "reward_config": {"reference_pj": 0.001},
+    "diagnostics": {"frame_alpha": 0.01, "min_width_samples": 2.0},
+    "step_rounds": 2000,
+    "warmup_rounds": 200,
+    "episode_steps": 4,
+    "waveform_bins": 128,
+    "history_capacity": 33,
+    "randomize_birefringence": true,
+    "randomize_epc_response": true,
+    "domain": {},
+    "early_rejection": {
+      "enabled": true,
+      "min_rounds": 200,
+      "check_interval": 100,
+      "max_energy_pj": 0.001,
+      "max_peak_w": 0.001,
+      "max_concentration": 3.0,
+      "max_energy_growth": 1.05
+    }
+  },
+  "evaluation": {
+    "enabled": false,
+    "before": false,
+    "after": false,
+    "frequency": 0
+  },
+  "sac": {
+    "buffer_size": 64,
+    "learning_starts": 1,
+    "batch_size": 4,
+    "gradient_steps": 1
+  }
+}

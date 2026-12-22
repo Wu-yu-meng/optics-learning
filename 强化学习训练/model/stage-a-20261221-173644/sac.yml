@@ -1,0 +1,116 @@
+OpticsLaser-v1:
+  n_envs: 1
+  n_timesteps: 1000
+  policy: MultiInputPolicy
+  learning_rate: 0.0003
+  buffer_size: 10000
+  learning_starts: 256
+  batch_size: 256
+  train_freq: 1
+  gradient_steps: 4
+  gamma: 0.99
+  tau: 0.005
+  ent_coef: auto_0.1
+  target_entropy: auto
+  policy_kwargs: dict(net_arch=[256,256], features_extractor_class=__import__('optics_training.encoders',
+    fromlist=['HistoryGRUExtractor']).HistoryGRUExtractor, features_extractor_kwargs=dict(hidden_size=128),
+    share_features_extractor=False)
+  normalize: false
+  env_kwargs:
+    step_rounds: 2000
+    warmup_rounds: 200
+    episode_steps: 32
+    waveform_bins: 128
+    history_capacity: 33
+    randomize_birefringence: false
+    randomize_epc_response: false
+    domain:
+      ase_scale:
+      - 0.8
+      - 1.2
+      pd_noise_scale:
+      - 0.8
+      - 1.2
+      pd_response_scale:
+      - 1
+      - 1
+      pd_gain:
+      - 1
+      - 1
+    early_rejection:
+      enabled: true
+      min_rounds: 200
+      check_interval: 100
+      max_energy_pj: 0.001
+      max_peak_w: 0.001
+      max_concentration: 3.0
+      max_energy_growth: 1.05
+    simulation_config: "/home/ray/learning/optics/\u5F3A\u5316\u5B66\u4E60\u8BAD\u7EC3\
+      /runs/stage-a-20261221-173644/simulation_config.json"
+    cache_directory: "/home/ray/learning/optics/\u5F3A\u5316\u5B66\u4E60\u8BAD\u7EC3\
+      /artifacts/task_cache"
+    preprocessing:
+      background: 0.0
+      scale: 0.020563442319631576
+      clip: 8.0
+    reward_config:
+      peak_snr_threshold: 8.0
+  callback:
+  - optics_training.callbacks.TrainingMetricsCallback:
+      output_directory: "/home/ray/learning/optics/\u5F3A\u5316\u5B66\u4E60\u8BAD\u7EC3\
+        /runs/stage-a-20261221-173644/diagnostics"
+      evaluation_kwargs:
+        step_rounds: 2000
+        warmup_rounds: 200
+        episode_steps: 32
+        waveform_bins: 128
+        history_capacity: 33
+        randomize_birefringence: false
+        randomize_epc_response: false
+        domain:
+          ase_scale:
+          - 0.8
+          - 1.2
+          pd_noise_scale:
+          - 0.8
+          - 1.2
+          pd_response_scale:
+          - 1
+          - 1
+          pd_gain:
+          - 1
+          - 1
+        early_rejection:
+          enabled: false
+        simulation_config: "/home/ray/learning/optics/\u5F3A\u5316\u5B66\u4E60\u8BAD\
+          \u7EC3/runs/stage-a-20261221-173644/simulation_config.json"
+        cache_directory: "/home/ray/learning/optics/\u5F3A\u5316\u5B66\u4E60\u8BAD\
+          \u7EC3/artifacts/task_cache"
+        preprocessing:
+          background: 0.0
+          scale: 0.020563442319631576
+          clip: 8.0
+        reward_config:
+          peak_snr_threshold: 8.0
+      evaluation:
+        enabled: true
+        before: false
+        after: true
+        frequency: 1000
+        budget: 32
+        hold_rounds: 10000
+        seeds:
+        - 2026122190
+        - 2026122191
+        - 2026122192
+        - 2026122193
+        - 2026122194
+      deadline_epoch: null
+      stop_file: "/home/ray/learning/optics/\u5F3A\u5316\u5B66\u4E60\u8BAD\u7EC3/runs/stage-a-20261221-173644/STOP"
+      stop_margin_seconds: 120
+      step_offset: 0
+  - stable_baselines3.common.callbacks.CheckpointCallback:
+      save_freq: 250
+      save_path: "/home/ray/learning/optics/\u5F3A\u5316\u5B66\u4E60\u8BAD\u7EC3/runs/stage-a-20261221-173644/checkpoints"
+      name_prefix: sac
+      save_replay_buffer: false

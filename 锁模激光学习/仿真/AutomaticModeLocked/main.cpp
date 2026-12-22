@@ -4,13 +4,14 @@
 #include <string>
 #include <thread>
 
-int main()
+int main(int argc,char **argv)
 {
 
     Channel<UIMessage> ui_channel;//UI->计算的通道
     Channel<CavityMessage> cavity_channel;//计算->UI的通道
     
-    const std::string config_path = (std::filesystem::path(__FILE__).parent_path() / "config/config.json").string();//配置文件
+    std::string config_path = (std::filesystem::path(__FILE__).parent_path() / "config/config.json").string();//配置文件
+    if (argc==3 && std::string(argv[1])=="--config") config_path=argv[2];
     Builder builder(config_path);//腔构造器
     
     OpticalCavity cavity = builder.build(cavity_channel,ui_channel);//腔

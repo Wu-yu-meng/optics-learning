@@ -1,0 +1,20 @@
+{
+  "name": "原阶段 A（v1，全固定）",
+  "run": "stage-a-20261221-173644",
+  "model": "stage-a-20261221-173644/best_model.zip",
+  "protocol": "OpticsLaser-v1",
+  "selected_checkpoint_steps": 1000,
+  "randomize_birefringence": false,
+  "randomize_epc_response": false,
+  "source_model": "/home/ray/learning/optics/强化学习训练/runs/stage-a-20261221-173644/diagnostics/best_model.zip",
+  "source_evaluation": "/home/ray/learning/optics/强化学习训练/runs/stage-a-20261221-173644/diagnostics/evaluations/after_1000/summary.json",
+  "source_run_status": "completed",
+  "sha256": "9f9a5a96e104a3ee50911a27c4b1454c5a1830aeda7f59bb4b643627c5a235cb",
+  "bytes": 8408036,
+  "historical_evaluation": {
+    "tasks": 5,
+    "success_rate": 0.4,
+    "mean_budgeted_steps": 22.8,
+    "mean_seconds": 301.4470001729962
+  }
+}

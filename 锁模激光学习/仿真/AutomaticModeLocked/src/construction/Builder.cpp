@@ -6,6 +6,9 @@
 #include "optical_element/SMFTensorRT.hpp"
 #endif
 #include "optical_element/EDF.hpp"
+#ifdef EDF_ENABLE_TENSORRT
+#include "optical_element/EDFTensorRT.hpp"
+#endif
 #include "optical_element/EPC.hpp"
 #include "optical_element/OC.hpp"
 #include "optical_element/PDISO.hpp"
@@ -33,6 +36,9 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel, Channel<UIM
     //读取配置文件中的参数。构建element
     const cv::FileNode elements_config = m_config.config_["elements"];
     const cv::FileNode basic_config = m_config.config_["basic_config"];
+    const cv::FileNode performance = m_config.config_["performance"];
+    const bool noise_prefetch = performance["edf_noise_prefetch"].empty() || static_cast<int>(performance["edf_noise_prefetch"]) != 0;
+    const bool cuda_graph = performance["smf_cuda_graph"].empty() || static_cast<int>(performance["smf_cuda_graph"]) != 0;
     const cv::FileNode profiling = m_config.config_["profiling"];
     const bool profiling_enabled = !profiling.empty() && static_cast<int>(profiling["enabled"]) != 0;
     const double report_interval_ms = profiling.empty() || profiling["report_interval_ms"].empty()
@@ -56,6 +62,23 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel, Channel<UIM
 #endif
     }
     
+    bool prepare_edf=false;
+    for (const cv::FileNode &entry:elements_config)
+    {
+        if (static_cast<std::string>(entry["type"])!="EDF") continue;
+        const cv::FileNode parameters=entry["parameters"];
+        const cv::FileNode backend=parameters["backend"].empty() ? basic_config["EDF"]["backend"] : parameters["backend"];
+        if (!backend.empty() && static_cast<std::string>(backend)=="tensorrt") prepare_edf=true;
+    }
+    if (prepare_edf)
+    {
+#ifdef EDF_ENABLE_TENSORRT
+        EDFTensorRT::prepare_models(m_config_path);
+#else
+        throw std::runtime_error("[Builder]当前构建未启用 EDF TensorRT，请先安装 tools/edf_tensorrt 中的依赖并重新配置 CMake");
+#endif
+    }
+
     //构造器件
     for (const cv::FileNode &element_config : elements_config)
     {
@@ -101,7 +124,7 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel, Channel<UIM
                     static_cast<double>(parameters["beta2_ps2_per_km"]),
                     static_cast<double>(smf_config["step_length_m"]),
                     (model_directory / (element.my_name + ".engine")).string(),
-                    profiling_enabled,report_interval_ms);
+                    profiling_enabled,report_interval_ms,cuda_graph);
 #else
                 throw std::runtime_error("[Builder]当前构建未启用TensorRT");
 #endif
@@ -121,6 +144,15 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel, Channel<UIM
         }
         else if (type == "EDF")
         {
+            const cv::FileNode settings=basic_config["EDF"];
+            const cv::FileNode selected=parameters["backend"].empty() ? settings["backend"] : parameters["backend"];
+            const std::string backend=selected.empty() ? "cpu" : static_cast<std::string>(selected);
+            if (backend!="cpu" && backend!="tensorrt") throw std::invalid_argument("[Builder]未知 EDF 后端："+backend);
+            const std::string directory=settings["tensorrt_model_directory"].empty()
+                ? "../models/edf_tensorrt" : static_cast<std::string>(settings["tensorrt_model_directory"]);
+            const std::string model_path=backend=="tensorrt"
+                ? (std::filesystem::path(m_config_path).parent_path()/directory/(element.my_name+".engine")).string() : "";
+            const cv::FileNode gpu_noise=parameters["gpu_noise"].empty() ? settings["gpu_noise"] : parameters["gpu_noise"];
             element.element_ptr = std::make_unique<EDF>(
                 static_cast<double>(parameters["g_0_per_m"]),
                 static_cast<double>(parameters["saturation_energy_pj"]),
@@ -131,7 +163,8 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel, Channel<UIM
                 static_cast<double>(parameters["noise_bandwidth_thz"]),
                 parameters["gain_recovery_time_s"].empty() ? 0.0 : static_cast<double>(parameters["gain_recovery_time_s"]),
                 parameters["time_dependent_gain_per_m"].empty() ? 0.0 : static_cast<double>(parameters["time_dependent_gain_per_m"]),
-                profiling_enabled,report_interval_ms,element.my_name);
+                profiling_enabled,report_interval_ms,element.my_name,noise_prefetch,model_path,cuda_graph,
+                gpu_noise.empty() || static_cast<int>(gpu_noise)!=0);
         }
         else if (type == "EPC")
         {
@@ -267,6 +300,7 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel, Channel<UIM
 
     //逆后序是忽略反馈边后的拓扑顺序，单环从start_element开始执行
     OpticalCavity cavity(cavity_channel,ui_channel,m_config);
+    cavity.m_model_config_path=std::filesystem::absolute(m_config_path).string();
     for (std::vector<size_t>::const_reverse_iterator index = post_order.rbegin(); index != post_order.rend(); ++index)
     {
         cavity.m_elements.push_back(std::move(elements[*index]));
@@ -397,7 +431,7 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel, Channel<UIM
     }
 
     //按名称绑定反馈的测量仪器和EPC，不依赖光路中的排列位置。
-    if (cavity.m_feedback_enabled)
+    if (!m_config.config_["random_search"]["instrument"].empty())
     {
         const cv::FileNode feedback_config = m_config.config_["random_search"];
         const std::string instrument_name = static_cast<std::string>(feedback_config["instrument"]);
@@ -432,6 +466,24 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel, Channel<UIM
         }
     }
 
+    const cv::FileNode config = m_config.config_["reinforcement_learning"];
+    const std::string instrument_name = config["instrument"].empty()
+        ? "electrical_output" : static_cast<std::string>(config["instrument"]);
+    cavity.m_rl_epc_name = config["epc"].empty() ? "epc1" : static_cast<std::string>(config["epc"]);
+    cavity.m_rl_render_ui = !config["render_ui"].empty() && static_cast<int>(config["render_ui"]) != 0;
+    for (auto &observation:cavity.m_observations)
+        if (observation.my_name==instrument_name) cavity.m_rl_instrument=dynamic_cast<Oscilloscope *>(observation.instrument_ptr.get());
+    for (auto &element:cavity.m_elements)
+        if (element.my_name==cavity.m_rl_epc_name) cavity.m_rl_epc=dynamic_cast<EPC *>(element.element_ptr.get());
+    for (const OpticalCavity::Observation &observation : cavity.m_observations)
+    {
+        if (observation.my_name == instrument_name)
+        {
+            cavity.m_rl_source = observation.source;
+            break;
+        }
+    }
+
     return cavity;
 }
 
@@ -442,24 +494,9 @@ OpticalCavity Builder::build(Channel<CavityMessage> &cavity_channel,Channel<UIMe
     cavity.m_rl_subscriber.emplace(request_channel.create_subscriber());
     cavity.m_rl_publisher.emplace(result_channel.create_publisher());
 
-    const cv::FileNode config = m_config.config_["reinforcement_learning"];
-    const std::string instrument_name = config["instrument"].empty()
-        ? "electrical_output" : static_cast<std::string>(config["instrument"]);
-    cavity.m_rl_epc_name = config["epc"].empty() ? "epc1" : static_cast<std::string>(config["epc"]);
-    cavity.m_rl_render_ui = !config["render_ui"].empty() && static_cast<int>(config["render_ui"]) != 0;
-    cavity.m_rl_instrument = dynamic_cast<Oscilloscope *>(&cavity.get_instrument(instrument_name));
-    cavity.m_rl_epc = dynamic_cast<EPC *>(&cavity.get_element(cavity.m_rl_epc_name));
     if (cavity.m_rl_instrument == nullptr || cavity.m_rl_epc == nullptr || cavity.m_rl_epc->retarders().size() != 4)
     {
         throw std::invalid_argument("[Builder]强化学习需要一个虚拟示波器和一个四通道EPC");
-    }
-    for (const OpticalCavity::Observation &observation : cavity.m_observations)
-    {
-        if (observation.my_name == instrument_name)
-        {
-            cavity.m_rl_source = observation.source;
-            break;
-        }
     }
     return cavity;
 }

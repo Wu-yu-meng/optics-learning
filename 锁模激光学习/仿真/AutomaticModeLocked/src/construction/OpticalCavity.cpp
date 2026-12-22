@@ -21,6 +21,12 @@ OpticalCavity::OpticalCavity(Channel<CavityMessage> &cavity_channel, Channel<UIM
       m_feedback_enabled(static_cast<int>(config.config_["random_search"]["enabled"]) != 0)
 {
     m_timings.configure(config.config_["profiling"]);
+    m_feedback_mode=m_feedback_enabled ? 1 : 0;
+    if (!config.config_["model_feedback"]["enabled"].empty() && static_cast<int>(config.config_["model_feedback"]["enabled"])!=0)
+        m_feedback_mode=2;
+    if (!config.config_["performance"]["ui_interval_ms"].empty())
+        m_ui_interval_ms=std::max(0.0,static_cast<double>(config.config_["performance"]["ui_interval_ms"]));
+    m_model_next_loop=m_model_warmup_rounds;
 }
 
 void OpticalCavity::run()
@@ -117,6 +123,7 @@ void OpticalCavity::publish_observations(std::chrono::steady_clock::time_point c
         }
     }
     m_observations_requested = false;
+    m_last_observation=std::chrono::steady_clock::now();
 }
 
 OpticalElement &OpticalCavity::get_element(const std::string &element_name)
@@ -224,7 +231,9 @@ void OpticalCavity::run_once()
     m_previous_round_started = started;
     calculate_once();
     const std::chrono::steady_clock::time_point calculated = std::chrono::steady_clock::now();
-    publish_observations(started);
+    if (m_last_observation==std::chrono::steady_clock::time_point{} ||
+        std::chrono::duration<double,std::milli>(calculated-m_last_observation).count()>=m_ui_interval_ms)
+        publish_observations(started);
     const std::chrono::steady_clock::time_point observed = std::chrono::steady_clock::now();
     apply_feedback();
     const std::chrono::steady_clock::time_point finished = std::chrono::steady_clock::now();
@@ -272,6 +281,7 @@ void OpticalCavity::calculate_once()
 
 void OpticalCavity::apply_feedback()
 {
+    if (m_feedback_mode==2) {apply_model_feedback();return;}
     if (!m_feedback_enabled)
     {
         return;

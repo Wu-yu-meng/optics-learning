@@ -1,0 +1,20 @@
+{
+  "name": "固定 EPC 响应",
+  "run": "sac-v3-5k-fixed-epc-20261221-231931",
+  "model": "sac-v3-5k-fixed-epc-20261221-231931/best_model.zip",
+  "protocol": "OpticsLaser-v3",
+  "selected_checkpoint_steps": 1000,
+  "randomize_birefringence": true,
+  "randomize_epc_response": false,
+  "source_model": "/home/ray/learning/optics/强化学习训练/runs/sac-v3-5k-fixed-epc-20261221-231931/diagnostics/best_model.zip",
+  "source_evaluation": "/home/ray/learning/optics/强化学习训练/runs/sac-v3-5k-fixed-epc-20261221-231931/diagnostics/evaluations/periodic_1000/summary.json",
+  "source_run_status": "completed",
+  "sha256": "7e05e8bf2f200e3275ee490134420e6ecafb42c6d13e648554d142043eeaef81",
+  "bytes": 8980899,
+  "historical_evaluation": {
+    "tasks": 5,
+    "success_rate": 1.0,
+    "mean_budgeted_steps": 10.4,
+    "mean_seconds": 370.1501818357938
+  }
+}

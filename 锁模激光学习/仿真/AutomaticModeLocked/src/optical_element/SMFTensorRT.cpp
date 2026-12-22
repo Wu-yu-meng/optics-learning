@@ -4,7 +4,9 @@
 #include <cuda_runtime_api.h>
 #include <openvino/core/type/float16.hpp>
 #include <opencv2/core/persistence.hpp>
+#include <opencv2/core.hpp>
 #include <array>
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <filesystem>
@@ -51,6 +53,44 @@ struct SMFTensorRT::Runtime
     ov::float16 *host_input = nullptr;
     ov::float16 *host_output = nullptr;
     std::size_t bytes = 0;
+    bool use_graph = true;
+    bool graph_attempted = false;
+    cudaGraphExec_t graph_exec = nullptr;
+    void enqueue()
+    {
+        check_cuda(cudaMemcpyAsync(device_input,host_input,bytes,cudaMemcpyHostToDevice,stream));
+        if (!context->enqueueV3(stream)) throw std::runtime_error("[SMFTensorRT]推理失败");
+        check_cuda(cudaMemcpyAsync(host_output,device_output,bytes,cudaMemcpyDeviceToHost,stream));
+    }
+    void infer()
+    {
+        if (use_graph && !graph_attempted)
+        {
+            graph_attempted = true;
+            // Prime lazy cuFFT/TRT resources before recording the fixed-shape execution.
+            enqueue();check_cuda(cudaStreamSynchronize(stream));
+            cudaGraph_t graph = nullptr;
+            bool captured = true;
+            auto status = cudaStreamBeginCapture(stream,cudaStreamCaptureModeThreadLocal);
+            if (status == cudaSuccess)
+            {
+                try {enqueue();} catch (...) {captured=false;}
+                status = cudaStreamEndCapture(stream,&graph);
+            }
+            if (status == cudaSuccess && graph && captured)
+                status = cudaGraphInstantiate(&graph_exec,graph,0);
+            if (graph) cudaGraphDestroy(graph);
+            if (graph_exec) std::cout << "[SMFTensorRT] CUDA Graph enabled" << std::endl;
+            if (status != cudaSuccess || !graph_exec)
+            {
+                cudaGetLastError();
+                std::cerr << "[SMFTensorRT]CUDA Graph不可用，使用常规提交" << std::endl;
+            }
+        }
+        if (graph_exec) check_cuda(cudaGraphLaunch(graph_exec,stream));
+        else enqueue();
+        check_cuda(cudaStreamSynchronize(stream));
+    }
 
     ~Runtime()
     {
@@ -58,6 +98,7 @@ struct SMFTensorRT::Runtime
         {
             cudaStreamSynchronize(stream);
         }
+        if (graph_exec) cudaGraphExecDestroy(graph_exec);
         cudaFree(device_input);
         cudaFree(device_output);
         cudaFreeHost(host_input);
@@ -99,7 +140,7 @@ void SMFTensorRT::prepare_models(const std::string &config_path)
 }
 
 SMFTensorRT::SMFTensorRT(double gamma_per_w_m, double length_m, double beta2_ps2_per_km, double step_length_m,
-                       const std::string &model_path, bool profiling_enabled, double report_interval_ms)
+                       const std::string &model_path, bool profiling_enabled, double report_interval_ms, bool cuda_graph)
     : m_runtime(std::make_unique<Runtime>()),
       m_timings("SMF.TensorRT." + std::filesystem::path(model_path).stem().string(),profiling_enabled,report_interval_ms)
 {
@@ -117,6 +158,7 @@ SMFTensorRT::SMFTensorRT(double gamma_per_w_m, double length_m, double beta2_ps2
     }
     m_sample_size = static_cast<std::size_t>(static_cast<double>(metadata["sample_size"]));
     m_sample_stride_fs = static_cast<double>(metadata["sample_stride_fs"]);
+    m_runtime->use_graph = cuda_graph;
     check_cuda(cudaSetDevice(0));
     if (!initLibNvInferPlugins(&m_runtime->logger,""))
     {
@@ -165,31 +207,33 @@ OpticalOutputs SMFTensorRT::propagate(const OpticalInputs &input_optical_fields)
         throw std::runtime_error("[SMFTensorRT]运行中采样网格变化，请按新配置重新启动仿真");
     }
     //锁页缓冲区和设备缓冲区均复用，通道顺序为Re(X)、Im(X)、Re(Y)、Im(Y)。
-    for (std::size_t index = 0; index < m_sample_size; ++index)
+    const int blocks=static_cast<int>((m_sample_size+4095)/4096);
+    cv::parallel_for_(cv::Range(0,blocks),[&](const cv::Range &range)
     {
+        const std::size_t end=std::min(m_sample_size,static_cast<std::size_t>(range.end)*4096);
+        for (std::size_t index=static_cast<std::size_t>(range.start)*4096;index<end;++index)
+        {
         m_runtime->host_input[index] = ov::float16(static_cast<float>(input.polarization()(0,index).real()));
         m_runtime->host_input[m_sample_size + index] = ov::float16(static_cast<float>(input.polarization()(0,index).imag()));
         m_runtime->host_input[2 * m_sample_size + index] = ov::float16(static_cast<float>(input.polarization()(1,index).real()));
         m_runtime->host_input[3 * m_sample_size + index] = ov::float16(static_cast<float>(input.polarization()(1,index).imag()));
-    }
+        }
+    });
     const TimingRecorder::Clock::time_point packed = TimingRecorder::Clock::now();
-    check_cuda(cudaMemcpyAsync(m_runtime->device_input,m_runtime->host_input,m_runtime->bytes,cudaMemcpyHostToDevice,m_runtime->stream));
-    if (!m_runtime->context->enqueueV3(m_runtime->stream))
-    {
-        throw std::runtime_error("[SMFTensorRT]推理失败");
-    }
-    check_cuda(cudaMemcpyAsync(m_runtime->host_output,m_runtime->device_output,m_runtime->bytes,cudaMemcpyDeviceToHost,m_runtime->stream));
-    //等待GPU完成后再读取结果，计时包含真实推理和双向传输。
-    check_cuda(cudaStreamSynchronize(m_runtime->stream));
+    m_runtime->infer();
     const TimingRecorder::Clock::time_point inferred = TimingRecorder::Clock::now();
     OpticalField::Polarization polarization(2,static_cast<Eigen::Index>(m_sample_size));
-    for (std::size_t index = 0; index < m_sample_size; ++index)
+    cv::parallel_for_(cv::Range(0,blocks),[&](const cv::Range &range)
     {
+        const std::size_t end=std::min(m_sample_size,static_cast<std::size_t>(range.end)*4096);
+        for (std::size_t index=static_cast<std::size_t>(range.start)*4096;index<end;++index)
+        {
         polarization(0,index) = std::complex<double>(static_cast<float>(m_runtime->host_output[index]),
             static_cast<float>(m_runtime->host_output[m_sample_size + index]));
         polarization(1,index) = std::complex<double>(static_cast<float>(m_runtime->host_output[2 * m_sample_size + index]),
             static_cast<float>(m_runtime->host_output[3 * m_sample_size + index]));
-    }
+        }
+    });
     OpticalOutputs outputs;
     outputs.emplace("out",OpticalField(std::move(polarization),input.basic_info()));
     const TimingRecorder::Clock::time_point finished = TimingRecorder::Clock::now();

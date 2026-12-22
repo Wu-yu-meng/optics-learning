@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <complex>
+#include <memory>
 #include <Eigen/Core>
 
 //光场类
@@ -24,7 +25,7 @@ public:
     const Polarization& polarization() const;//返回偏振采样队列
     const BasicInfo& basic_info() const;//返回光场的基本参数
 private:
-    Polarization m_polarization;//偏振采样队列
+    std::shared_ptr<const Polarization> m_polarization;//偏振采样队列
     BasicInfo m_basic_info;//光场的基本参数
 
 };

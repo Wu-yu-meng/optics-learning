@@ -17,4 +17,5 @@ void RandomizeBirefringenceMessage::apply(OpticalCavity &cavity) const
     }
 
     birefringence->randomize();
+    cavity.reset_feedback_history();
 }

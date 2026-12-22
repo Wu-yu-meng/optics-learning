@@ -1,0 +1,169 @@
+{
+  "profile": {
+    "simulation_config": "锁模激光学习/仿真/AutomaticModeLocked/config/config.json",
+    "total_timesteps": 5000,
+    "seed": 20261221,
+    "device": "cpu",
+    "checkpoint_freq": 250,
+    "stop_margin_seconds": 120,
+    "env": {
+      "preprocessing": {
+        "clip": 8.0
+      },
+      "reward_config": {
+        "reference_pj": 0.001
+      },
+      "diagnostics": {
+        "frame_alpha": 0.01,
+        "min_width_samples": 2.0
+      },
+      "step_rounds": 2000,
+      "warmup_rounds": 200,
+      "episode_steps": 32,
+      "waveform_bins": 128,
+      "history_capacity": 33,
+      "randomize_birefringence": false,
+      "randomize_epc_response": true,
+      "domain": {
+        "ase_scale": [
+          0.8,
+          1.2
+        ],
+        "pd_noise_scale": [
+          0.8,
+          1.2
+        ],
+        "pd_response_scale": [
+          1,
+          1
+        ],
+        "pd_gain": [
+          1,
+          1
+        ]
+      },
+      "early_rejection": {
+        "enabled": true,
+        "min_rounds": 200,
+        "check_interval": 100,
+        "max_energy_pj": 0.001,
+        "max_peak_w": 0.001,
+        "max_concentration": 3.0,
+        "max_energy_growth": 1.05
+      }
+    },
+    "evaluation": {
+      "enabled": true,
+      "before": false,
+      "after": true,
+      "frequency": 1000,
+      "budget": 32,
+      "hold_rounds": 10000,
+      "seeds": [
+        2026122190,
+        2026122191,
+        2026122192,
+        2026122193,
+        2026122194
+      ]
+    }
+  },
+  "protocol": {
+    "id": "OpticsLaser-v3",
+    "action": "absolute_epc_v2",
+    "observation": "asinh_rms_budget_v3",
+    "reward": "optical_energy_spectral_kurtosis_log1p_v3",
+    "sensor": {
+      "unit": "a.u.",
+      "sample_size": 65536,
+      "sample_stride_fs": 5.0,
+      "backend": "empirical",
+      "empirical_fwhm_fs": 1000.0,
+      "response_time_scale": 0.5,
+      "energy_reference_pj": 100.0,
+      "quantize": true
+    },
+    "digital_levels": 32767,
+    "history_mode": "full",
+    "episode_steps": 32,
+    "step_rounds": 2000,
+    "warmup_rounds": 200,
+    "waveform_bins": 128,
+    "history_capacity": 33,
+    "preprocessing": {
+      "clip": 8.0
+    },
+    "reward_config": {
+      "reference_pj": 0.001
+    },
+    "diagnostics": {
+      "frame_alpha": 0.01,
+      "min_width_samples": 2.0
+    }
+  },
+  "run_seed": 20261221,
+  "training_sources": {
+    "pd.py": "5f57d0053d9f44bbf4c6f7f7bec177c8468a1fbac25a6c6dd701c931ce60727f",
+    "__init__.py": "1d8eb8ea9bf72522f744a683fba9aefd538e8c84a789c4efb649adaef09772e2",
+    "controller.py": "dc07ba02fbc795a98dbb679ecc8e69937c8350963e0ae7d39909357b5bcb94c4",
+    "encoders.py": "63ee62b076312468c1fb1ebc7c95f84a4b537e0aba44f4ca5e1ac1cb27099e60",
+    "reward.py": "8904f832929bcaac05ff7713f580de497e124486aef1a5d5a07f0ae0742a2fd6",
+    "tasks.py": "14809fa4c770a68fe60c66bc13e49afec3bac17d85814caccdaffadf13a1f392",
+    "observations.py": "fdaed4c755c7c232c5d8c040167385417b092e0bebe135d4e0c09fed43c8719d",
+    "legacy.py": "ea87e362a317a3bb141cdd3f2253e42cbcbf6b0e2df0f13d87f24928a09a0c68",
+    "evaluation.py": "3f958c88a1971f51fdfbe834c7c709150ac8b3932e1068fbba2f56e24524cd53",
+    "callbacks.py": "498db8292a39aaec774b031b1db82dfebe38e74ffdc6ca4a7e3ddfdc593800e3",
+    "early_rejection.py": "f57da8951cb936d036cb420201fe516ea66e0d0900f9637531c1df3c3f13c246",
+    "env.py": "f7506bacae3a9e1176752afeee518b799d83d2f39851845beb75d63b58d6c52f",
+    "protocol.py": "527ada3860bf33d69ca96af535a4ef13c6b6a622af8bf9c58e283f460589f884"
+  },
+  "upstream": "https://github.com/DLR-RM/rl-baselines3-zoo",
+  "upstream_commit": "61956d90d9f8ac126043ed4024efa12a462d97e1",
+  "python": "/home/ray/learning/optics/build/rl-training-venv/bin/python",
+  "command": [
+    "/home/ray/learning/optics/build/rl-training-venv/bin/python",
+    "/home/ray/learning/optics/强化学习训练/rl-baselines3-zoo/train.py",
+    "--algo",
+    "sac",
+    "--env",
+    "OpticsLaser-v3",
+    "--gym-packages",
+    "optics_training",
+    "--conf-file",
+    "/home/ray/learning/optics/强化学习训练/runs/sac-v3-5k-fixed-birefringence-20261222-093100/sac.yml",
+    "--seed",
+    "20261221",
+    "--device",
+    "cpu",
+    "--num-threads",
+    "1",
+    "--eval-freq",
+    "-1",
+    "--log-interval",
+    "1",
+    "--vec-env",
+    "dummy",
+    "--log-folder",
+    "/home/ray/learning/optics/强化学习训练/runs/sac-v3-5k-fixed-birefringence-20261222-093100/zoo",
+    "--tensorboard-log",
+    "/home/ray/learning/optics/强化学习训练/runs/sac-v3-5k-fixed-birefringence-20261222-093100/tensorboard"
+  ],
+  "source_config": "/home/ray/learning/optics/锁模激光学习/仿真/AutomaticModeLocked/config/config.json",
+  "source_config_sha256": "6b34cfaaf467d12038b0186eba905b4a68855785401313608b9e77427e26e1ea",
+  "sample_size": 65536,
+  "sample_stride_fs": 5.0,
+  "resume": null,
+  "step_offset": 0,
+  "device": "cpu",
+  "deadline_epoch": null,
+  "initial_policy_source": "/home/ray/learning/optics/强化学习训练/runs/sac-v3-5k-fixed-birefringence-20261222-093100/diagnostics/initial_model.zip",
+  "versions": {
+    "stable-baselines3": "2.9.2",
+    "gymnasium": "1.3.0",
+    "rl_zoo3": "2.9.2",
+    "torch": "2.8.0+cpu",
+    "numpy": "1.26.4",
+    "tensorboard": "2.20.0",
+    "scipy": "1.15.3"
+  }
+}

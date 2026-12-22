@@ -1,0 +1,139 @@
+OpticsLaser-v3:
+  n_envs: 1
+  n_timesteps: 5000
+  policy: MultiInputPolicy
+  learning_rate: 0.0003
+  buffer_size: 10000
+  learning_starts: 256
+  batch_size: 256
+  train_freq: 1
+  gradient_steps: 1
+  gamma: 0.99
+  tau: 0.005
+  ent_coef: auto
+  target_entropy: auto
+  policy_kwargs: dict(net_arch=[256,256], features_extractor_class=__import__('optics_training.encoders',
+    fromlist=['HistoryGRUExtractor']).HistoryGRUExtractor, features_extractor_kwargs=dict(hidden_size=128),
+    share_features_extractor=False)
+  normalize: false
+  env_kwargs:
+    preprocessing: &id001
+      clip: 8.0
+    reward_config: &id002
+      reference_pj: 0.001
+    diagnostics: &id003
+      frame_alpha: 0.01
+      min_width_samples: 2.0
+    step_rounds: 2000
+    warmup_rounds: 200
+    episode_steps: 32
+    waveform_bins: 128
+    history_capacity: 33
+    randomize_birefringence: true
+    randomize_epc_response: false
+    domain:
+      ase_scale:
+      - 0.8
+      - 1.2
+      pd_noise_scale:
+      - 0.8
+      - 1.2
+      pd_response_scale:
+      - 1
+      - 1
+      pd_gain:
+      - 1
+      - 1
+    early_rejection:
+      enabled: true
+      min_rounds: 200
+      check_interval: 100
+      max_energy_pj: 0.001
+      max_peak_w: 0.001
+      max_concentration: 3.0
+      max_energy_growth: 1.05
+    simulation_config: "/home/ray/learning/optics/\u5F3A\u5316\u5B66\u4E60\u8BAD\u7EC3\
+      /runs/sac-v3-5k-fixed-epc-20261221-231931/simulation_config.json"
+    cache_directory: "/home/ray/learning/optics/\u5F3A\u5316\u5B66\u4E60\u8BAD\u7EC3\
+      /artifacts/task_cache"
+  callback:
+  - optics_training.callbacks.TrainingMetricsCallback:
+      output_directory: "/home/ray/learning/optics/\u5F3A\u5316\u5B66\u4E60\u8BAD\u7EC3\
+        /runs/sac-v3-5k-fixed-epc-20261221-231931/diagnostics"
+      evaluation_kwargs:
+        preprocessing:
+          clip: 8.0
+        reward_config:
+          reference_pj: 0.001
+        diagnostics:
+          frame_alpha: 0.01
+          min_width_samples: 2.0
+        step_rounds: 2000
+        warmup_rounds: 200
+        episode_steps: 32
+        waveform_bins: 128
+        history_capacity: 33
+        randomize_birefringence: true
+        randomize_epc_response: false
+        domain:
+          ase_scale:
+          - 0.8
+          - 1.2
+          pd_noise_scale:
+          - 0.8
+          - 1.2
+          pd_response_scale:
+          - 1
+          - 1
+          pd_gain:
+          - 1
+          - 1
+        early_rejection:
+          enabled: false
+        simulation_config: "/home/ray/learning/optics/\u5F3A\u5316\u5B66\u4E60\u8BAD\
+          \u7EC3/runs/sac-v3-5k-fixed-epc-20261221-231931/simulation_config.json"
+        cache_directory: "/home/ray/learning/optics/\u5F3A\u5316\u5B66\u4E60\u8BAD\
+          \u7EC3/artifacts/task_cache"
+      evaluation:
+        enabled: true
+        before: false
+        after: true
+        frequency: 1000
+        budget: 32
+        hold_rounds: 10000
+        seeds:
+        - 2026122190
+        - 2026122191
+        - 2026122192
+        - 2026122193
+        - 2026122194
+      deadline_epoch: null
+      stop_file: "/home/ray/learning/optics/\u5F3A\u5316\u5B66\u4E60\u8BAD\u7EC3/runs/sac-v3-5k-fixed-epc-20261221-231931/STOP"
+      stop_margin_seconds: 120
+      step_offset: 0
+      checkpoint_freq: 250
+      interface:
+        id: OpticsLaser-v3
+        action: absolute_epc_v2
+        observation: asinh_rms_budget_v3
+        reward: optical_energy_spectral_kurtosis_log1p_v3
+        sensor:
+          unit: a.u.
+          sample_size: 65536
+          sample_stride_fs: 5.0
+          backend: empirical
+          empirical_fwhm_fs: 1000.0
+          response_time_scale: 0.5
+          energy_reference_pj: 100.0
+          quantize: true
+        digital_levels: 32767
+        history_mode: full
+        episode_steps: 32
+        step_rounds: 2000
+        warmup_rounds: 200
+        waveform_bins: 128
+        history_capacity: 33
+        preprocessing: *id001
+        reward_config: *id002
+        diagnostics: *id003
+      resume_state: null

@@ -4,6 +4,7 @@
 #include <pybind11/stl.h>
 #include <cstring>
 #include <stdexcept>
+#include <opencv2/core.hpp>
 
 namespace py = pybind11;
 
@@ -17,6 +18,12 @@ py::dict result_dict(const Channel<RLResult>::DataPtr &result)
     output["episode_id"] = result->episode_id;
     output["loop_count"] = result->loop_count;
     output["advanced_rounds"] = result->advanced_rounds;
+    py::dict optical;
+    optical["energy_pj"]=result->optical_energy_pj;
+    optical["peak_w"]=result->optical_peak_w;
+    optical["concentration"]=result->optical_concentration;
+    optical["spectral_kurtosis"]=result->spectral_kurtosis;
+    output["optical_statistics"]=optical;
     const Photodetector::Measurement &measurement = result->measurement;
     py::array_t<double> signal(measurement.voltage_v.size());
     if (measurement.voltage_v.size() != 0)
@@ -37,12 +44,23 @@ py::dict result_dict(const Channel<RLResult>::DataPtr &result)
         settings.append(entry);
     }
     output["epc_settings"] = std::move(settings);
+    py::list birefringence;
+    for (const auto &setting:result->birefringence_settings)
+    {
+        py::dict value;
+        value["element_name"]=setting.element_name;
+        value["orientation_deg"]=setting.orientation_deg;
+        value["delta_phase_deg"]=setting.delta_phase_deg;
+        birefringence.append(std::move(value));
+    }
+    output["birefringence_settings"]=std::move(birefringence);
     return output;
 }
 }
 
 PYBIND11_MODULE(optics_rl,module)
 {
+    module.def("set_num_threads",[](int threads){cv::setNumThreads(threads);},py::arg("threads"));
     py::class_<RLBridge>(module,"RLBridge")
         .def(py::init<const std::string &>(),py::arg("config_path"))
         .def("reset",[](RLBridge &bridge,std::uint64_t seed,bool randomize)

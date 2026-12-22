@@ -1,9 +1,17 @@
 #include "optical_element/EDF.hpp"
+#ifdef EDF_ENABLE_TENSORRT
+#include "optical_element/EDFTensorRT.hpp"
+#endif
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <utility>
+#include <thread>
+#include <mutex>
+#include <condition_variable>
+#include <deque>
+#include <exception>
 
 namespace
 {
@@ -11,11 +19,132 @@ namespace
 constexpr Eigen::Index cpu_chunk_size = 4096;
 }
 
+namespace
+{
+struct NoiseFrame
+{
+    cv::Mat values;
+    Eigen::ArrayXd block_energy;
+};
+
+//The original RNG draw order, Gaussian transform, and energy-reduction order are retained.
+void generate_noise(NoiseFrame &frame,std::mt19937_64 &engine,const Eigen::ArrayXd &profile)
+{
+    const Eigen::Index count = profile.size();
+    frame.values.create(2,static_cast<int>(count),CV_64FC2);
+    const int blocks = static_cast<int>((count + cpu_chunk_size - 1) / cpu_chunk_size);
+    frame.block_energy.resize(blocks);
+    auto *x = frame.values.ptr<cv::Vec2d>(0);
+    auto *y = frame.values.ptr<cv::Vec2d>(1);
+    for (Eigen::Index i = 0; i < count; ++i)
+    {
+        for (int row = 0; row < 2; ++row)
+        {
+            double a,b,r;
+            do
+            {
+                a = 2.0 * std::generate_canonical<double,std::numeric_limits<double>::digits>(engine) - 1.0;
+                b = 2.0 * std::generate_canonical<double,std::numeric_limits<double>::digits>(engine) - 1.0;
+                r = a*a+b*b;
+            } while (r > 1.0 || r == 0.0);
+            (row == 0 ? x : y)[i] = cv::Vec2d(b,a);
+        }
+    }
+    cv::parallel_for_(cv::Range(0,blocks),[&](const cv::Range &range)
+    {
+        for (int block = range.start; block < range.end; ++block)
+        {
+            double energy = 0.0;
+            const Eigen::Index end = std::min(count,static_cast<Eigen::Index>(block+1)*cpu_chunk_size);
+            for (Eigen::Index i = static_cast<Eigen::Index>(block)*cpu_chunk_size; i < end; ++i)
+            {
+                for (int row = 0; row < 2; ++row)
+                {
+                    cv::Vec2d &v = (row == 0 ? x : y)[i];
+                    const double radius = v[1]*v[1]+v[0]*v[0];
+                    const double multiplier = std::sqrt(-2.0*std::log(radius)/radius);
+                    v[0] = profile(i)*(v[0]*multiplier);
+                    v[1] = profile(i)*(v[1]*multiplier);
+                    energy += v[0]*v[0]+v[1]*v[1];
+                }
+            }
+            frame.block_energy(block) = energy;
+        }
+    });
+}
+}
+
+struct EDF::NoiseGenerator
+{
+    std::mutex mutex;
+    std::condition_variable changed;
+    std::deque<std::unique_ptr<NoiseFrame>> free,ready;
+    bool stopped = false;
+    std::exception_ptr error;
+    std::thread worker;
+    NoiseGenerator(const Eigen::ArrayXd &amplitude,std::uint64_t seed)
+    {
+        free.push_back(std::make_unique<NoiseFrame>());
+        free.push_back(std::make_unique<NoiseFrame>());
+        worker = std::thread([this,profile=Eigen::ArrayXd(amplitude),seed]
+        {
+            std::mt19937_64 engine(seed);
+            try
+            {
+                while (true)
+                {
+                    std::unique_ptr<NoiseFrame> frame;
+                    {
+                        std::unique_lock lock(mutex);
+                        changed.wait(lock,[this]{return stopped || !free.empty();});
+                        if (stopped) return;
+                        frame = std::move(free.front());free.pop_front();
+                    }
+                    generate_noise(*frame,engine,profile);
+                    {
+                        std::lock_guard lock(mutex);
+                        if (stopped) return;
+                        ready.push_back(std::move(frame));
+                    }
+                    changed.notify_all();
+                }
+            }
+            catch (...)
+            {
+                std::lock_guard lock(mutex);error=std::current_exception();changed.notify_all();
+            }
+        });
+    }
+    ~NoiseGenerator()
+    {
+        {std::lock_guard lock(mutex);stopped=true;}
+        changed.notify_all();
+        worker.join();
+    }
+    std::unique_ptr<NoiseFrame> take()
+    {
+        std::unique_lock lock(mutex);
+        changed.wait(lock,[this]{return error || !ready.empty();});
+        if (error) std::rethrow_exception(error);
+        auto frame=std::move(ready.front());ready.pop_front();return frame;
+    }
+    void recycle(std::unique_ptr<NoiseFrame> frame)
+    {
+        {std::lock_guard lock(mutex);free.push_back(std::move(frame));}
+        changed.notify_all();
+    }
+};
+
+EDF::~EDF() = default;
+
 EDF::EDF(double g_0, double E_sat, double length, double gain_bandwidth_thz,
          double ase_noise_energy_pj_per_pass, std::uint64_t random_seed, double noise_bandwidth_thz,
          double gain_recovery_time_s, double time_dependent_gain_per_m,
-         bool profiling_enabled, double report_interval_ms, const std::string &name)
-    : m_g_0(g_0),
+         bool profiling_enabled, double report_interval_ms, const std::string &name, bool noise_prefetch,
+         const std::string &tensorrt_model_path, bool cuda_graph, bool gpu_noise)
+    : m_noise_prefetch(noise_prefetch),
+      m_active_noise_seed(random_seed),
+      m_g_0(g_0),
       m_E_sat(E_sat),
       m_length(length),
       m_gain_recovery_time_s(gain_recovery_time_s),
@@ -36,6 +165,16 @@ EDF::EDF(double g_0, double E_sat, double length, double gain_bandwidth_thz,
     {
         throw std::invalid_argument("[EDF]时间相关小信号增益必须为非负有限数，单位m^-1");
     }
+    if (!tensorrt_model_path.empty())
+    {
+#ifdef EDF_ENABLE_TENSORRT
+        m_tensorrt=std::make_unique<EDFTensorRT>(tensorrt_model_path,
+            std::array<double,7>{{g_0,E_sat,length,gain_bandwidth_thz,gain_recovery_time_s,time_dependent_gain_per_m,noise_bandwidth_thz}},
+            profiling_enabled,report_interval_ms,cuda_graph,gpu_noise);
+#else
+        throw std::runtime_error("[EDF]当前构建未启用 EDF TensorRT 后端");
+#endif
+    }
 }
 
 void EDF::prepare_buffers(Eigen::Index sample_size, double sample_stride_fs)
@@ -50,9 +189,7 @@ void EDF::prepare_buffers(Eigen::Index sample_size, double sample_stride_fs)
     m_gain_profile.resize(sample_size);
     if (m_ase_noise_energy_pj_per_pass > 0.0)
     {
-        m_noise_buffer.create(2,static_cast<int>(sample_size),CV_64FC2);
         m_noise_amplitude_profile.resize(sample_size);
-        m_noise_block_energy.resize((sample_size + cpu_chunk_size - 1) / cpu_chunk_size);
     }
 
     //固定的增益轮廓和噪声轮廓只计算一次；参数和采样窗口保持不变。
@@ -72,6 +209,13 @@ void EDF::prepare_buffers(Eigen::Index sample_size, double sample_stride_fs)
             m_noise_amplitude_profile(column) = std::sqrt(noise_power_profile);
         }
     }
+    bool cpu_noise=true;
+#ifdef EDF_ENABLE_TENSORRT
+    cpu_noise=!m_tensorrt || !m_tensorrt->gpu_noise();
+#endif
+    if (cpu_noise && m_noise_prefetch && m_ase_noise_energy_pj_per_pass > 0.0)
+        m_noise_generator = std::make_unique<NoiseGenerator>(m_noise_amplitude_profile,m_active_noise_seed);
+
 }
 
 OpticalOutputs EDF::propagate(const OpticalInputs &input_optical_fields)
@@ -82,6 +226,34 @@ OpticalOutputs EDF::propagate(const OpticalInputs &input_optical_fields)
     const Eigen::Index sample_size = polarization.cols();
     prepare_buffers(sample_size,input_optical_field.basic_info().sample_stride);
     const TimingRecorder::Clock::time_point prepared = TimingRecorder::Clock::now();
+#ifdef EDF_ENABLE_TENSORRT
+    if (m_tensorrt)
+    {
+        // 默认由计算图生成 GPU 噪声；关闭 gpu_noise 时保留原 CPU 随机序列。
+        std::unique_ptr<NoiseFrame> owned;
+        NoiseFrame synchronous;
+        NoiseFrame *noise=nullptr;
+        double scale=0.0;
+        if (!m_tensorrt->gpu_noise() && m_ase_noise_energy_pj_per_pass>0.0)
+        {
+            if (m_noise_generator) owned=m_noise_generator->take();
+            else generate_noise(synchronous,m_random_engine,m_noise_amplitude_profile);
+            noise=owned ? owned.get() : &synchronous;
+            double energy=0.0;
+            for (Eigen::Index i=0;i<noise->block_energy.size();++i) energy+=noise->block_energy(i);
+            double raw=energy*input_optical_field.basic_info().sample_stride*1e-15/static_cast<double>(sample_size);
+            if (raw>0) scale=std::sqrt(m_ase_noise_energy_pj_per_pass*1e-12/raw);
+        }
+        const auto noise_ready=TimingRecorder::Clock::now();
+        auto result=m_tensorrt->propagate(input_optical_field,noise ? &noise->values : nullptr,scale,m_time_dependent_gain_per_m,
+            m_active_noise_seed,m_noise_iteration,m_ase_noise_energy_pj_per_pass);
+        if (owned) m_noise_generator->recycle(std::move(owned));
+        m_timings.add("noise_wait_or_generate",prepared,noise_ready);
+        m_timings.add("total",started,TimingRecorder::Clock::now());
+        m_timings.finish_sample();
+        return result;
+    }
+#endif
     cv::Vec2d *signal_x = m_signal_buffer.ptr<cv::Vec2d>(0);
     cv::Vec2d *signal_y = m_signal_buffer.ptr<cv::Vec2d>(1);
     
@@ -149,54 +321,20 @@ OpticalOutputs EDF::propagate(const OpticalInputs &input_optical_fields)
     //添加噪声
     if (m_ase_noise_energy_pj_per_pass > 0.0)
     {
-        cv::Vec2d *noise_x = m_noise_buffer.ptr<cv::Vec2d>(0);
-        cv::Vec2d *noise_y = m_noise_buffer.ptr<cv::Vec2d>(1);
-        //Marsaglia极坐标法。随机数引擎只在此串行推进，log/sqrt留给后面的CPU并行计算。
-        //保持当前libstdc++ normal_distribution的抽样次序：先返回y，再返回缓存的x。
-        for (Eigen::Index column = 0; column < sample_size; ++column)
-        {
-            for (Eigen::Index row = 0; row < 2; ++row)
-            {
-                double x, y, radius;
-                do
-                {
-                    x = 2.0 * std::generate_canonical<double,std::numeric_limits<double>::digits>(m_random_engine) - 1.0;
-                    y = 2.0 * std::generate_canonical<double,std::numeric_limits<double>::digits>(m_random_engine) - 1.0;
-                    radius = x * x + y * y;
-                }
-                while (radius > 1.0 || radius == 0.0);
-                (row == 0 ? noise_x : noise_y)[column] = cv::Vec2d(y,x);
-            }
-        }
-        const TimingRecorder::Clock::time_point sampled = TimingRecorder::Clock::now();
-        cv::parallel_for_(cv::Range(0,block_count),[&](const cv::Range &range)
-        {
-            for (int block = range.start; block < range.end; ++block)
-            {
-                double energy = 0.0;
-                const Eigen::Index end = std::min(sample_size,static_cast<Eigen::Index>(block + 1) * cpu_chunk_size);
-                for (Eigen::Index column = static_cast<Eigen::Index>(block) * cpu_chunk_size; column < end; ++column)
-                {
-                    const double amplitude = m_noise_amplitude_profile(column);
-                    for (Eigen::Index row = 0; row < 2; ++row)
-                    {
-                        cv::Vec2d &value = (row == 0 ? noise_x : noise_y)[column];
-                        const double radius = value[1] * value[1] + value[0] * value[0];
-                        const double multiplier = std::sqrt(-2.0 * std::log(radius) / radius);
-                        value[0] = amplitude * (value[0] * multiplier);
-                        value[1] = amplitude * (value[1] * multiplier);
-                        energy += value[0] * value[0] + value[1] * value[1];
-                    }
-                }
-                m_noise_block_energy(block) = energy;
-            }
-        });
+        std::unique_ptr<NoiseFrame> owned;
+        NoiseFrame synchronous;
+        if (m_noise_generator) owned = m_noise_generator->take();
+        else generate_noise(synchronous,m_random_engine,m_noise_amplitude_profile);
+        NoiseFrame &noise = owned ? *owned : synchronous;
+        const cv::Vec2d *noise_x = noise.values.ptr<cv::Vec2d>(0);
+        const cv::Vec2d *noise_y = noise.values.ptr<cv::Vec2d>(1);
+        const auto noise_ready = TimingRecorder::Clock::now();
         //Parseval：当前逆DFT除以N，时域噪声总能量为dt/N乘频域模平方和。
         //按固定块顺序汇总，结果不依赖工作线程的调度顺序。
         double spectrum_energy = 0.0;
         for (int block = 0; block < block_count; ++block)
         {
-            spectrum_energy += m_noise_block_energy(block);
+            spectrum_energy += noise.block_energy(block);
         }
         const double raw_noise_energy_j = spectrum_energy * sample_stride_s / static_cast<double>(sample_size);
         const TimingRecorder::Clock::time_point noise_prepared = TimingRecorder::Clock::now();
@@ -217,8 +355,8 @@ OpticalOutputs EDF::propagate(const OpticalInputs &input_optical_fields)
                 }
             });
         }
-        m_timings.add("noise_uniforms",amplified,sampled);
-        m_timings.add("noise_shape_and_energy",sampled,noise_prepared);
+        if (owned) m_noise_generator->recycle(std::move(owned));
+        m_timings.add("noise_wait_or_generate",amplified,noise_ready);
         m_timings.add("noise_normalize_and_add",noise_prepared,TimingRecorder::Clock::now());
     }
 
@@ -251,11 +389,22 @@ OpticalOutputs EDF::propagate(const OpticalInputs &input_optical_fields)
 
 void EDF::reset_noise()
 {
-    m_random_engine.seed(m_random_seed);
+    const double gain = m_time_dependent_gain_per_m;
+    reset(m_random_seed);
+    m_time_dependent_gain_per_m = gain;
 }
 
 void EDF::reset(std::uint64_t random_seed)
 {
     m_time_dependent_gain_per_m = m_time_dependent_gain_0_per_m;
+    m_noise_generator.reset();
+    m_active_noise_seed = random_seed;
+    m_noise_iteration=0;
     m_random_engine.seed(random_seed);
+    bool cpu_noise=true;
+#ifdef EDF_ENABLE_TENSORRT
+    cpu_noise=!m_tensorrt || !m_tensorrt->gpu_noise();
+#endif
+    if (cpu_noise && m_noise_prefetch && m_sample_size > 0 && m_ase_noise_energy_pj_per_pass > 0.0)
+        m_noise_generator = std::make_unique<NoiseGenerator>(m_noise_amplitude_profile,random_seed);
 }

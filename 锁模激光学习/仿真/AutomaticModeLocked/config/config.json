@@ -1,4 +1,15 @@
 {
+    "performance": {
+        "edf_noise_prefetch": true,
+        "smf_cuda_graph": true,
+        "ui_interval_ms": 50.0
+    },
+    "model_feedback": {
+        "enabled": true,
+        "model_path": "../../../../强化学习训练/runs/sac-v3-5k-20261221-231417/diagnostics/best_model.zip",
+        "device": "cpu",
+        "deterministic": false
+    },
     "profiling": {
         "enabled": false,
         "report_interval_ms": 2000
@@ -174,8 +185,8 @@
         "min_pulse_peak_power_w": 1.0,
         "lock_sample_count": 20,
         "min_total_energy_pj": 5.0e-7,
-        "feedback_sample_count": 1000,
-        "feedback_check_interval": 100,
+        "feedback_sample_count": 2000,
+        "feedback_check_interval": 200,
         "max_data_size": 100,
         "random_seed": 20261110
     },
@@ -209,6 +220,12 @@
             "openvino_model_directory": "../models/smf",
             "openvino_device": "CPU",
             "tensorrt_model_directory": "../models/smf_tensorrt"
+        },
+        "EDF":
+        {
+            "backend": "tensorrt",
+            "gpu_noise": true,
+            "tensorrt_model_directory": "../models/edf_tensorrt"
         }
 }
 }

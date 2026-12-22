@@ -8,6 +8,7 @@
 #include "instrument/Instrument.hpp"
 #include "algorithm/RandomSearch.hpp"
 #include "profiling/TimingRecorder.hpp"
+#include "reinforcement_learning/ModelFeedback.hpp"
 #include <memory>
 #include <optional>
 #include <string>
@@ -28,6 +29,8 @@ class OpticalCavity
 friend Builder;
 
 public:
+    void set_feedback_mode(int mode);//0手动、1随机、2冻结模型
+    void reset_feedback_history();//手动改参或扰动后清空策略记忆
     void run();//运行线程
     OpticalElement &get_element(const std::string &element_name);//检查名称并返回器件，由计算线程调用
     Instrument &get_instrument(const std::string &instrument_name);//检查名称并返回仪器，由计算线程调用
@@ -47,6 +50,7 @@ private:
     void calculate_once();//计算一圈光场传播
     void publish_observations(std::chrono::steady_clock::time_point calculation_started = {});//测量各观测点并发布仪器画面
     void apply_feedback();//进行反馈
+    void apply_model_feedback();
     void apply_rl_requests();//接收独立的强化学习请求
     void advance_rl_step();//每次主循环只推进一圈，保留UI停止的处理机会
     void publish_rl_result(std::uint64_t request_id,RLRequestType type,bool success,
@@ -102,6 +106,14 @@ private:
         std::string element_name;
         EPC *epc;
     };
+    std::string m_model_config_path;//反馈进程用当前仿真配置核对模型的 PD 单位和网格。
+    int m_feedback_mode = 0;
+    std::unique_ptr<ModelFeedback> m_model_feedback;
+    size_t m_model_next_loop = 0;
+    size_t m_model_step_rounds = 2000;
+    size_t m_model_warmup_rounds = 200;
+    double m_ui_interval_ms = 50.0;
+    std::chrono::steady_clock::time_point m_last_observation{};
     bool m_feedback_enabled;//是否启用随机搜索
     VirtualOpticalPowerVisualizer *m_feedback_instrument = nullptr;//引用m_observations中持有的光功率仪
     g_output_port_name m_feedback_source;//反馈测量使用的观测端口

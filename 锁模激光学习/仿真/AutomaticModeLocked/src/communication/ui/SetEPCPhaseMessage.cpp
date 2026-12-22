@@ -18,4 +18,5 @@ void SetEPCPhaseMessage::apply(OpticalCavity &cavity) const
     }
 
     epc->set_retarder(m_channel,m_phase_deg);
+    cavity.reset_feedback_history();
 }

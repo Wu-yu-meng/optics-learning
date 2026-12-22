@@ -7,8 +7,10 @@
 #include "communication/ui/SetRunningMessage.hpp"
 #include "communication/ui/SingleStepMessage.hpp"
 #include "communication/ui/StopMessage.hpp"
+#include "communication/ui/SetFeedbackModeMessage.hpp"
 #include "instrument/OpticalPowerPlot.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iostream>
 #include <opencv2/highgui.hpp>
@@ -22,6 +24,10 @@ UIManager::UIManager(const std::string &config_path,Channel<UIMessage> &ui_chann
     m_timings.configure(config.config_["profiling"]);
     m_feedback_status = static_cast<int>(config.config_["random_search"]["enabled"]) != 0
         ? "Random search: collecting measurements" : "Random search: disabled";
+
+    m_feedback_mode = static_cast<int>(config.config_["random_search"]["enabled"])!=0 ? 1 : 0;
+    if (!config.config_["model_feedback"]["enabled"].empty() && static_cast<int>(config.config_["model_feedback"]["enabled"])!=0)
+    {m_feedback_mode=2;m_feedback_status="Model: warmup then one action per 2000 rounds";}
 
     //仪器名称只用于映射，OpenCV窗口和滑动条使用英文标识，避免Qt的Latin-1查找问题。
     size_t window_index = 0;
@@ -91,7 +97,7 @@ UIManager::UIManager(const std::string &config_path,Channel<UIMessage> &ui_chann
 
     for (size_t index = 0; index < m_birefringence_controls.size(); ++index)
     {
-        m_birefringence_controls[index].button = {25,175 + static_cast<int>(m_epc_names.size()) * 25 + static_cast<int>(index) * 55,300,36};
+        m_birefringence_controls[index].button = {25,235 + static_cast<int>(m_epc_names.size()) * 25 + static_cast<int>(index) * 55,300,36};
     }
     cv::setMouseCallback(m_control_window,[](int event,int x,int y,int,void *data)
     {
@@ -204,24 +210,37 @@ void UIManager::update()
     //整批接收后，每台仪器只显示最新的一帧，cv::Mat持有图片缓冲区。
     const TimingRecorder::Clock::time_point submit_started = TimingRecorder::Clock::now();
     m_timings.add("window_and_trackbar_poll",applied,submit_started);
-    for (const std::pair<const std::string,Window> &window : m_windows)
+    for (auto &entry : m_windows)
     {
-        cv::setWindowTitle(window.second.window_id,window.second.window_name);
-        cv::imshow(window.second.window_id,window.second.image);
+        Window &window=entry.second;
+        if (window.image_dirty)
+        {
+            cv::setWindowTitle(window.window_id,window.window_name);
+            cv::imshow(window.window_id,window.image);
+            window.image_dirty=false;
+        }
     }
     const TimingRecorder::Clock::time_point submitted = TimingRecorder::Clock::now();
     m_timings.add("instruments_submit",submit_started,submitted);
 
-    cv::Mat control_image(175 + static_cast<int>(m_epc_names.size()) * 25 + static_cast<int>(m_birefringence_controls.size()) * 55,800,CV_8UC3,cv::Scalar(28,28,28));
+    cv::Mat control_image(235 + static_cast<int>(m_epc_names.size()) * 25 + static_cast<int>(m_birefringence_controls.size()) * 55,800,CV_8UC3,cv::Scalar(28,28,28));
     const cv::Scalar foreground(225,225,225);
     cv::putText(control_image,m_training ? "RL CONTROL" : (m_running ? "RUNNING" : "PAUSED"),{25,35},cv::FONT_HERSHEY_SIMPLEX,0.7,foreground,1,cv::LINE_AA);
     cv::putText(control_image,"Space: run/pause    D: single step",{25,70},cv::FONT_HERSHEY_SIMPLEX,0.55,foreground,1,cv::LINE_AA);
     cv::putText(control_image,"A: AUTO all instruments    Q/Esc: quit",{25,105},cv::FONT_HERSHEY_SIMPLEX,0.55,foreground,1,cv::LINE_AA);
     cv::putText(control_image,m_feedback_status,{25,140},cv::FONT_HERSHEY_SIMPLEX,0.5,foreground,1,cv::LINE_AA);
+    const std::array<std::string,3> modes{"Manual","Random search","Model / Restart"};
+    for (int mode=0;mode<3;++mode)
+    {
+        const cv::Rect button(25+mode*235,165,220,36);
+        cv::rectangle(control_image,button,mode==m_feedback_mode ? cv::Scalar(85,100,45) : cv::Scalar(65,65,65),cv::FILLED);
+        cv::putText(control_image,modes[mode],button.tl()+cv::Point(10,24),cv::FONT_HERSHEY_SIMPLEX,.5,
+                    m_training ? cv::Scalar(110,110,110) : foreground,1,cv::LINE_AA);
+    }
     for (size_t index = 0; index < m_epc_names.size(); ++index)
     {
         cv::putText(control_image,"EPC" + std::to_string(index) + ": " + m_epc_names[index],
-                    {25,175 + static_cast<int>(index) * 25},cv::FONT_HERSHEY_SIMPLEX,0.5,foreground,1,cv::LINE_AA);
+                    {25,225 + static_cast<int>(index) * 25},cv::FONT_HERSHEY_SIMPLEX,0.5,foreground,1,cv::LINE_AA);
     }
     for (const BirefringenceControl &control : m_birefringence_controls)
     {
@@ -244,6 +263,7 @@ void UIManager::set_image(const std::string &instrument_name,const std::string &
     Window &window = m_windows.at(instrument_name);
     window.window_name = window_name;
     window.image = image;
+    window.image_dirty = true;
     if (m_timings.enabled())
     {
         m_timings.add("frame." + instrument_name + ".queue_wait",published_at,TimingRecorder::Clock::now());
@@ -312,6 +332,12 @@ void UIManager::stop()
     m_stopped = true;
 }
 
+void UIManager::set_feedback_status(int mode,const std::string &status,bool paused)
+{
+    m_feedback_mode=mode;m_feedback_status=status;
+    if (paused) m_running=false;
+}
+
 void UIManager::set_training(bool active)
 {
     m_training = active;
@@ -329,6 +355,15 @@ void UIManager::handle_control_mouse(int event,int x,int y)
     if (m_stop_requested || m_stopped || m_training || event != cv::EVENT_LBUTTONDOWN)
     {
         return;
+    }
+
+    for (int mode=0;mode<3;++mode)
+    {
+        if (cv::Rect(25+mode*235,165,220,36).contains({x,y}))
+        {
+            m_publisher.publish(std::make_shared<SetFeedbackModeMessage>(mode));
+            return;
+        }
     }
 
     for (const BirefringenceControl &control : m_birefringence_controls)

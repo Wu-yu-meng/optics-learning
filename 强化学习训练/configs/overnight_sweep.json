@@ -1,0 +1,9 @@
+[
+    {"name": "baseline", "hyperparameters": {}},
+    {"name": "lr_1e-4", "hyperparameters": {"learning_rate": 0.0001}},
+    {"name": "lr_1e-3", "hyperparameters": {"learning_rate": 0.001}},
+    {"name": "batch_32", "hyperparameters": {"batch_size": 32}},
+    {"name": "batch_64", "hyperparameters": {"batch_size": 64}},
+    {"name": "wider", "hyperparameters": {"policy_kwargs": "dict(net_arch=[256, 128])"}},
+    {"name": "gamma_099", "hyperparameters": {"gamma": 0.99}}
+]

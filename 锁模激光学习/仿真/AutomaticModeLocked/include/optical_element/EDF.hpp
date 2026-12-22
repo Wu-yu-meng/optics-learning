@@ -4,6 +4,10 @@
 #include <opencv2/core.hpp>
 #include <cstdint>
 #include <random>
+#include <memory>
+#ifdef EDF_ENABLE_TENSORRT
+class EDFTensorRT;
+#endif
 //EDF只考虑其增益效果，不考虑其作为光纤的Kerr效应和二阶色散
 //采用GDR论文的指数饱和增益、抛物线增益带宽和逐点耗尽恢复，保留带限噪声
 
@@ -15,12 +19,23 @@ public:
     EDF(double g_0, double E_sat, double length, double gain_bandwidth_thz = 10.0,
         double ase_noise_energy_pj_per_pass = 0.0, std::uint64_t random_seed = 20261018, double noise_bandwidth_thz = 10.0,
         double gain_recovery_time_s = 0.0, double time_dependent_gain_per_m = 0.0,
-        bool profiling_enabled = false, double report_interval_ms = 2000.0, const std::string &name = "edf");
+        bool profiling_enabled = false, double report_interval_ms = 2000.0, const std::string &name = "edf", bool noise_prefetch = true,
+        const std::string &tensorrt_model_path = "", bool cuda_graph = true, bool gpu_noise = true);
+    ~EDF() override;
     OpticalOutputs propagate(const OpticalInputs& input_optical_fields) override;//传播时会推进随机数生成器状态
     void reset_noise();//恢复初始随机种子，便于重复实验
     void reset(std::uint64_t random_seed);//恢复初始增益并重设噪声，不重建FFT缓冲区
+    double gain_state_per_m() const { return m_time_dependent_gain_per_m; }//诊断当前跨圈保存的动态增益
 
 private:
+#ifdef EDF_ENABLE_TENSORRT
+    std::unique_ptr<EDFTensorRT> m_tensorrt;
+#endif
+    struct NoiseGenerator;
+    std::unique_ptr<NoiseGenerator> m_noise_generator;
+    bool m_noise_prefetch;
+    std::uint64_t m_active_noise_seed;
+    std::uint64_t m_noise_iteration=0;//GPU Philox 每次传播使用下一组样本，reset 时归零
     void prepare_buffers(Eigen::Index sample_size, double sample_stride_fs);//网格变化时更新缓冲区和固定频谱
     double m_g_0;//小信号增益m^-1
     double m_E_sat;//饱和脉冲能量pJ
@@ -36,9 +51,7 @@ private:
     Eigen::Index m_sample_size = 0;
     double m_sample_stride_fs = 0.0;
     cv::Mat m_signal_buffer;//两行连续复数，直接用于CPU FFT和频谱运算
-    cv::Mat m_noise_buffer;//复用噪声频谱，同时暂存高斯变换前的随机数对
     Eigen::ArrayXd m_gain_profile;
     Eigen::ArrayXd m_noise_amplitude_profile;
-    Eigen::ArrayXd m_noise_block_energy;
     TimingRecorder m_timings;
 };

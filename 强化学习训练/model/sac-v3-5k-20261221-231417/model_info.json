@@ -1,0 +1,20 @@
+{
+  "name": "双随机化",
+  "run": "sac-v3-5k-20261221-231417",
+  "model": "sac-v3-5k-20261221-231417/best_model.zip",
+  "protocol": "OpticsLaser-v3",
+  "selected_checkpoint_steps": 5000,
+  "randomize_birefringence": true,
+  "randomize_epc_response": true,
+  "source_model": "/home/ray/learning/optics/强化学习训练/runs/sac-v3-5k-20261221-231417/diagnostics/best_model.zip",
+  "source_evaluation": "/home/ray/learning/optics/强化学习训练/runs/sac-v3-5k-20261221-231417/diagnostics/evaluations/after_5000/summary.json",
+  "source_run_status": "completed",
+  "sha256": "55bfd95936d42a8a093ddbc8733bf2d8710864e1ac330a3391ddd6a4ce6ef24c",
+  "bytes": 8983651,
+  "historical_evaluation": {
+    "tasks": 5,
+    "success_rate": 1.0,
+    "mean_budgeted_steps": 19.2,
+    "mean_seconds": 628.7568751689978
+  }
+}

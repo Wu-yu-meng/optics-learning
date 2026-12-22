@@ -1,0 +1,296 @@
+{
+  "mode": "stochastic",
+  "tasks": 5,
+  "budget": 32,
+  "success_rate": 1.0,
+  "success_curve": [
+    0.2,
+    0.2,
+    0.2,
+    0.2,
+    0.2,
+    0.2,
+    0.2,
+    0.2,
+    0.2,
+    0.2,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    1.0
+  ],
+  "mean_budgeted_steps": 14.8,
+  "mean_seconds": 425.3217900910007,
+  "verified_candidates": 5,
+  "candidate_attempts": 10,
+  "episodes": [
+    {
+      "seed": 2026122190,
+      "task": {
+        "id": "base",
+        "seed": 2026122190,
+        "factors": {
+          "ase_scale": 1.0555124705983006,
+          "pd_noise_scale": 1.1951862242751112,
+          "pd_response_scale": 1.0,
+          "pd_gain": 1.0
+        },
+        "config": "/home/ray/learning/optics/强化学习训练/artifacts/task_cache/configs/c624213328b02d530c6f.json",
+        "epc_response": {
+          "bias": [
+            4.962171283911947,
+            46.36771107898394,
+            318.60300641045154,
+            183.04471866920787
+          ],
+          "sign": [
+            -1,
+            1,
+            1,
+            1
+          ],
+          "span": [
+            1.0691647435997629,
+            1.1228279842090667,
+            1.1688742012430113,
+            1.895974057757421
+          ],
+          "power": [
+            1.4442826597765082,
+            1.344383151933409,
+            0.9142647554724123,
+            0.8533662465943952
+          ]
+        }
+      },
+      "mode": "stochastic",
+      "success": true,
+      "first_success_step": 15,
+      "search_steps": 15,
+      "hold_rounds": 10000,
+      "replay_rounds": 0,
+      "simulated_rounds": 40200,
+      "return": 10.485247521135655,
+      "candidates": 1,
+      "seconds": 211.85176588600734
+    },
+    {
+      "seed": 2026122191,
+      "task": {
+        "id": "base",
+        "seed": 2026122191,
+        "factors": {
+          "ase_scale": 0.8792416323967897,
+          "pd_noise_scale": 0.8436310256273836,
+          "pd_response_scale": 1.0,
+          "pd_gain": 1.0
+        },
+        "config": "/home/ray/learning/optics/强化学习训练/artifacts/task_cache/configs/ae887939aa99c7caf783.json",
+        "epc_response": {
+          "bias": [
+            300.2583721548162,
+            351.554032755805,
+            97.62891703176878,
+            215.26531245850205
+          ],
+          "sign": [
+            -1,
+            -1,
+            1,
+            -1
+          ],
+          "span": [
+            1.1524788810177036,
+            1.9384487773049162,
+            1.8543277461411716,
+            1.2928430345852102
+          ],
+          "power": [
+            1.263880854107607,
+            1.2604839974831878,
+            0.8639658775695542,
+            0.8035686829229745
+          ]
+        }
+      },
+      "mode": "stochastic",
+      "success": true,
+      "first_success_step": 1,
+      "search_steps": 1,
+      "hold_rounds": 10000,
+      "replay_rounds": 0,
+      "simulated_rounds": 12200,
+      "return": 5.008983198871269,
+      "candidates": 1,
+      "seconds": 66.39534467697376
+    },
+    {
+      "seed": 2026122192,
+      "task": {
+        "id": "base",
+        "seed": 2026122192,
+        "factors": {
+          "ase_scale": 0.8956323608468115,
+          "pd_noise_scale": 1.1054683616043002,
+          "pd_response_scale": 1.0,
+          "pd_gain": 1.0
+        },
+        "config": "/home/ray/learning/optics/强化学习训练/artifacts/task_cache/configs/3a84143c3c7fba6c55e0.json",
+        "epc_response": {
+          "bias": [
+            119.69251813167975,
+            54.55832637736236,
+            307.21786820527626,
+            257.6462773383675
+          ],
+          "sign": [
+            1,
+            1,
+            -1,
+            -1
+          ],
+          "span": [
+            1.8705280366845867,
+            1.6761464979742757,
+            1.6503442754577555,
+            1.6504928598467665
+          ],
+          "power": [
+            1.3692977508288768,
+            1.4624499447028858,
+            0.918266120590416,
+            1.2710928907496548
+          ]
+        }
+      },
+      "mode": "stochastic",
+      "success": true,
+      "first_success_step": 11,
+      "search_steps": 11,
+      "hold_rounds": 10000,
+      "replay_rounds": 0,
+      "simulated_rounds": 32200,
+      "return": 8.040269297335591,
+      "candidates": 1,
+      "seconds": 169.92902051701094
+    },
+    {
+      "seed": 2026122193,
+      "task": {
+        "id": "base",
+        "seed": 2026122193,
+        "factors": {
+          "ase_scale": 1.1977643636223603,
+          "pd_noise_scale": 0.889331248319631,
+          "pd_response_scale": 1.0,
+          "pd_gain": 1.0
+        },
+        "config": "/home/ray/learning/optics/强化学习训练/artifacts/task_cache/configs/0f79ef1a6f047c0f6368.json",
+        "epc_response": {
+          "bias": [
+            165.66011728642266,
+            88.77078289079029,
+            302.022743394182,
+            133.72814447269914
+          ],
+          "sign": [
+            1,
+            -1,
+            1,
+            -1
+          ],
+          "span": [
+            1.714628149109338,
+            1.8668492231776614,
+            1.3507579617603902,
+            1.3545297783091281
+          ],
+          "power": [
+            1.1782797615268292,
+            0.9286174555688951,
+            0.8290314599069404,
+            1.2239184228295823
+          ]
+        }
+      },
+      "mode": "stochastic",
+      "success": true,
+      "first_success_step": 15,
+      "search_steps": 15,
+      "hold_rounds": 20000,
+      "replay_rounds": 4200,
+      "simulated_rounds": 54400,
+      "return": 15.189503997757258,
+      "candidates": 2,
+      "seconds": 284.00168927400955
+    },
+    {
+      "seed": 2026122194,
+      "task": {
+        "id": "base",
+        "seed": 2026122194,
+        "factors": {
+          "ase_scale": 1.0082151391844951,
+          "pd_noise_scale": 1.1392875303428152,
+          "pd_response_scale": 1.0,
+          "pd_gain": 1.0
+        },
+        "config": "/home/ray/learning/optics/强化学习训练/artifacts/task_cache/configs/37780fd5155df6b20e21.json",
+        "epc_response": {
+          "bias": [
+            108.74382591795347,
+            4.165532909072258,
+            326.26953987878454,
+            20.380967482673753
+          ],
+          "sign": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "span": [
+            1.8217693957714265,
+            1.7459794034589295,
+            1.342466001297105,
+            1.3090109506531744
+          ],
+          "power": [
+            0.7048593000568363,
+            1.024401085576729,
+            1.142153517629673,
+            1.2820738233434845
+          ]
+        }
+      },
+      "mode": "stochastic",
+      "success": true,
+      "first_success_step": 32,
+      "search_steps": 32,
+      "hold_rounds": 50000,
+      "replay_rounds": 152800,
+      "simulated_rounds": 267000,
+      "return": 44.24290597369221,
+      "candidates": 5,
+      "seconds": 1394.431130101002
+    }
+  ]
+}

@@ -5,9 +5,12 @@
 #include "communication/rl/CloseRequest.hpp"
 #include "communication/cavity/TrainingStateMessage.hpp"
 #include "instrument/Oscilloscope.hpp"
+#include "algorithm/DFT.hpp"
+#include <boost/math/statistics/univariate_statistics.hpp>
 #include "optical_element/EDF.hpp"
 #include "optical_element/artificial/RandomBirefringence.hpp"
 #include <cmath>
+#include <algorithm>
 #include <random>
 #include <stdexcept>
 #include <utility>
@@ -157,6 +160,7 @@ void OpticalCavity::advance_rl_step()
     {
         //训练只做物理传播，不逐圈绘图、不执行随机搜索反馈。
         calculate_once();
+        m_timings.finish_sample(m_loop);
         --m_pending_rl_step->remaining_rounds;
         if (m_pending_rl_step->remaining_rounds == 0)
         {
@@ -188,13 +192,38 @@ void OpticalCavity::publish_rl_result(std::uint64_t request_id,RLRequestType typ
     result.advanced_rounds = advanced_rounds;
     result.success = success;
     result.error = error;
+    for (const Element &element:m_elements)
+    {
+        if (const auto *birefringence=dynamic_cast<const RandomBirefringence*>(element.element_ptr.get()))
+            result.birefringence_settings.push_back({element.my_name,birefringence->orientation_deg(),birefringence->delta_phase_deg()});
+    }
     for (const EPC::Retarder &retarder : m_rl_epc->retarders())
     {
         result.epc_settings.push_back({m_rl_epc_name,retarder.ID,retarder.delta_phase_deg});
     }
     if (success && type != RLRequestType::Close)
     {
-        result.measurement = m_rl_instrument->measure(m_optical_field_map.at(m_rl_source),m_loop);
+        const auto &field=m_optical_field_map.at(m_rl_source);
+        result.measurement = m_rl_instrument->measure(field,m_loop);
+        const auto &p=field.polarization();
+        double sum=0.0,squared=0.0;
+        for (Eigen::Index i=0;i<p.cols();++i)
+        {
+            const double power=std::norm(p(0,i))+std::norm(p(1,i));
+            sum+=power;squared+=power*power;
+            result.optical_peak_w=std::max(result.optical_peak_w,power);
+        }
+        result.optical_energy_pj=sum*field.basic_info().sample_stride*1e-3;
+        // 只在动作请求结束时分析输出光场。等频率网格上两偏振功率相加，
+        // 整体 FFT 缩放不改变峰度，故保留原始频点，不做显示用的波长重采样。
+        if (type == RLRequestType::Step && sum > 0.0)
+        {
+            const DFT::Spectrum spectrum = DFT::forward(field);
+            const Eigen::RowVectorXd power = spectrum.cwiseAbs2().colwise().sum();
+            result.spectral_kurtosis = boost::math::statistics::kurtosis(
+                power.data(), power.data() + power.size());
+        }
+        result.optical_concentration=sum>0 ? static_cast<double>(p.cols())*squared/(sum*sum) : 0.0;
     }
     m_rl_publisher->publish(std::make_shared<RLResult>(std::move(result)));
 }

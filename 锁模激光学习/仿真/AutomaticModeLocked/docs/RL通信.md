@@ -1,6 +1,6 @@
 # 强化学习通信接口
 
-当前提供C++同步桥接和可选Python扩展，尚未加入SAC训练、奖励函数或Gymnasium环境。训练侧调用`reset/step`，计算线程通过独立FIFO请求与结果通道执行；原来的`int main()`仍启动手动UI，不会自动进入训练。
+当前提供C++同步桥接和可选Python扩展。Gymnasium环境、光场连续奖励和官方SAC训练入口已放在[强化学习训练](../../../../强化学习训练/docs/README.md)中。训练侧调用`reset/step`，计算线程通过独立FIFO请求与结果通道执行；原来的`int main()`仍启动手动UI，不会自动进入训练。
 
 ## 文件结构
 
@@ -34,6 +34,8 @@ bindings/optics_rl.cpp
 结果包含`request_id`、`episode_id`、累计`loop_count`、本次`advanced_rounds`、实际EPC设置、PD数值波形与时间采样信息、成功标志及错误原因。C++返回`shared_ptr<const RLResult>`；Python返回独立NumPy数组，后续传播和reset不会修改已收到的数据。C++通过`success/error`判断失败，Python绑定将失败转换为`RuntimeError`。
 
 `Channel::wait_receive()`通过条件变量等待，不忙轮询；`receive()`仍为原来的非阻塞整批接收。通道关闭时等待者被唤醒，已排队的数据仍可读取。`RLBridge`一次只等待一个请求，结果通过请求编号匹配；关闭后可重复调用`close()`。
+
+每次 `Step` 结束时，`optical_statistics` 提供输出光场的 `energy_pj`、`peak_w`、`concentration` 和 `spectral_kurtosis`。Python 使用能量和双偏振功率谱的 Pearson 峰度计算连续奖励。经验模板仅供 PD 生成模拟电信号。策略观测包含 PD、控制历史及剩余预算。
 
 ## 回合语义
 
@@ -88,7 +90,7 @@ with RLBridge(config) as environment:
     # 在Python训练环境中计算奖励、整理历史观测和判断terminated/truncated。
 ```
 
-第一版接口接收物理相位值；SAC动作的归一化或相位增量映射由后续环境包装器负责。`normalized=true`表示经验PD的信号为a.u.，不可当作真实电压。
+C++ 接口接收绝对物理相位。OpticsLaser-v3 在 Python 中将 SAC 输出映射到四通道绝对数字控制码，再由当前设备的 EPC 响应转换为相位。`normalized=true`表示经验PD的信号为a.u.，不可当作真实电压。
 
 C++也可以直接使用`RLBridge(config_path).reset/step`。如需在训练时显示现有UI，先构造桥接，再在主线程用`bridge.ui_channel()`和`bridge.cavity_channel()`构造`UIManager`；训练调用放到另一个线程，最后关闭桥接并回收线程。桥接在第一次请求时才启动计算线程，以免丢失UI的初始订阅消息。
 

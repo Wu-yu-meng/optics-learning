@@ -1,0 +1,17 @@
+{
+  "reward_config": {
+    "peak_snr_threshold": 8.0
+  },
+  "preprocessing": {
+    "background": 0.0,
+    "scale": 0.020563442319631576,
+    "clip": 8.0
+  },
+  "calibration": {
+    "train_noise_traces": 1000,
+    "held_noise_traces": 1000,
+    "held_noise_false_positive_rate": 0.0,
+    "source": "/home/ray/learning/optics/工具代码/PD经验标定/输出/model.json",
+    "seed": 20261221
+  }
+}

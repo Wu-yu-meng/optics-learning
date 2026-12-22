@@ -10,7 +10,7 @@ class SMFTensorRT : public OpticalElement
 public:
     static void prepare_models(const std::string &config_path);//配置变化时重新构建，否则复用引擎
     SMFTensorRT(double gamma_per_w_m, double length_m, double beta2_ps2_per_km, double step_length_m,
-                const std::string &model_path, bool profiling_enabled = false, double report_interval_ms = 2000.0);
+                const std::string &model_path, bool profiling_enabled = false, double report_interval_ms = 2000.0, bool cuda_graph = true);
     ~SMFTensorRT() override;
     OpticalOutputs propagate(const OpticalInputs &input_optical_fields) override;
 private:

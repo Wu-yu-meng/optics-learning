@@ -1,0 +1,85 @@
+{
+  "collected_at": "2026-12-22T14:18:31.560235+08:00",
+  "models": [
+    {
+      "name": "双随机化",
+      "run": "sac-v3-5k-20261221-231417",
+      "model": "sac-v3-5k-20261221-231417/best_model.zip",
+      "protocol": "OpticsLaser-v3",
+      "selected_checkpoint_steps": 5000,
+      "randomize_birefringence": true,
+      "randomize_epc_response": true,
+      "source_model": "/home/ray/learning/optics/强化学习训练/runs/sac-v3-5k-20261221-231417/diagnostics/best_model.zip",
+      "source_evaluation": "/home/ray/learning/optics/强化学习训练/runs/sac-v3-5k-20261221-231417/diagnostics/evaluations/after_5000/summary.json",
+      "source_run_status": "completed",
+      "sha256": "55bfd95936d42a8a093ddbc8733bf2d8710864e1ac330a3391ddd6a4ce6ef24c",
+      "bytes": 8983651,
+      "historical_evaluation": {
+        "tasks": 5,
+        "success_rate": 1.0,
+        "mean_budgeted_steps": 19.2,
+        "mean_seconds": 628.7568751689978
+      }
+    },
+    {
+      "name": "固定 EPC 响应",
+      "run": "sac-v3-5k-fixed-epc-20261221-231931",
+      "model": "sac-v3-5k-fixed-epc-20261221-231931/best_model.zip",
+      "protocol": "OpticsLaser-v3",
+      "selected_checkpoint_steps": 1000,
+      "randomize_birefringence": true,
+      "randomize_epc_response": false,
+      "source_model": "/home/ray/learning/optics/强化学习训练/runs/sac-v3-5k-fixed-epc-20261221-231931/diagnostics/best_model.zip",
+      "source_evaluation": "/home/ray/learning/optics/强化学习训练/runs/sac-v3-5k-fixed-epc-20261221-231931/diagnostics/evaluations/periodic_1000/summary.json",
+      "source_run_status": "completed",
+      "sha256": "7e05e8bf2f200e3275ee490134420e6ecafb42c6d13e648554d142043eeaef81",
+      "bytes": 8980899,
+      "historical_evaluation": {
+        "tasks": 5,
+        "success_rate": 1.0,
+        "mean_budgeted_steps": 10.4,
+        "mean_seconds": 370.1501818357938
+      }
+    },
+    {
+      "name": "固定双折射",
+      "run": "sac-v3-5k-fixed-birefringence-20261222-093100",
+      "model": "sac-v3-5k-fixed-birefringence-20261222-093100/best_model.zip",
+      "protocol": "OpticsLaser-v3",
+      "selected_checkpoint_steps": 1000,
+      "randomize_birefringence": false,
+      "randomize_epc_response": true,
+      "source_model": "/home/ray/learning/optics/强化学习训练/runs/sac-v3-5k-fixed-birefringence-20261222-093100/diagnostics/best_model.zip",
+      "source_evaluation": "/home/ray/learning/optics/强化学习训练/runs/sac-v3-5k-fixed-birefringence-20261222-093100/diagnostics/evaluations/periodic_1000/summary.json",
+      "source_run_status": "stopped_by_user",
+      "sha256": "62dc3852fa2ae1a69b37062c585e8dc10c295afa2bdafb35bcc953c48b555277",
+      "bytes": 8980909,
+      "historical_evaluation": {
+        "tasks": 5,
+        "success_rate": 1.0,
+        "mean_budgeted_steps": 14.8,
+        "mean_seconds": 425.3217900910007
+      }
+    },
+    {
+      "name": "原阶段 A（v1，全固定）",
+      "run": "stage-a-20261221-173644",
+      "model": "stage-a-20261221-173644/best_model.zip",
+      "protocol": "OpticsLaser-v1",
+      "selected_checkpoint_steps": 1000,
+      "randomize_birefringence": false,
+      "randomize_epc_response": false,
+      "source_model": "/home/ray/learning/optics/强化学习训练/runs/stage-a-20261221-173644/diagnostics/best_model.zip",
+      "source_evaluation": "/home/ray/learning/optics/强化学习训练/runs/stage-a-20261221-173644/diagnostics/evaluations/after_1000/summary.json",
+      "source_run_status": "completed",
+      "sha256": "9f9a5a96e104a3ee50911a27c4b1454c5a1830aeda7f59bb4b643627c5a235cb",
+      "bytes": 8408036,
+      "historical_evaluation": {
+        "tasks": 5,
+        "success_rate": 0.4,
+        "mean_budgeted_steps": 22.8,
+        "mean_seconds": 301.4470001729962
+      }
+    }
+  ]
+}

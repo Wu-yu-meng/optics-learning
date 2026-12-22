@@ -1,0 +1,214 @@
+{
+  "performance": {
+    "edf_noise_prefetch": true,
+    "smf_cuda_graph": true,
+    "ui_interval_ms": 50.0
+  },
+  "model_feedback": {
+    "enabled": false,
+    "model_path": "best_model.zip",
+    "device": "cpu",
+    "deterministic": false
+  },
+  "profiling": {
+    "enabled": false,
+    "report_interval_ms": 2000
+  },
+  "elements": [
+    {
+      "name": "epc1",
+      "type": "EPC",
+      "parameters": {
+        "retarders": [
+          {
+            "ID": 0,
+            "orientation_deg": 0.0,
+            "delta_phase_deg": 0.0
+          },
+          {
+            "ID": 1,
+            "orientation_deg": 45.0,
+            "delta_phase_deg": 0.0
+          },
+          {
+            "ID": 2,
+            "orientation_deg": 0.0,
+            "delta_phase_deg": 0.0
+          },
+          {
+            "ID": 3,
+            "orientation_deg": 45.0,
+            "delta_phase_deg": 0.0
+          }
+        ]
+      },
+      "connections": {
+        "in": "pdiso1-out"
+      }
+    },
+    {
+      "name": "birefringence1",
+      "type": "RandomBirefringence",
+      "parameters": {
+        "enabled": true,
+        "orientation_min_deg": 0.0,
+        "orientation_max_deg": 180.0,
+        "delta_phase_min_deg": 0.0,
+        "delta_phase_max_deg": 360.0,
+        "random_seed": 20261217
+      },
+      "connections": {
+        "in": "epc1-out"
+      }
+    },
+    {
+      "name": "smf1",
+      "type": "SMF",
+      "parameters": {
+        "gamma_per_w_m": 0.0013,
+        "length_m": 5.0,
+        "beta2_ps2_per_km": -21.7
+      },
+      "connections": {
+        "in": "birefringence1-out"
+      }
+    },
+    {
+      "name": "edf1",
+      "type": "EDF",
+      "parameters": {
+        "g_0_per_m": 0.4,
+        "saturation_energy_pj": 1442.6950408889634,
+        "gain_recovery_time_s": 2.5e-07,
+        "time_dependent_gain_per_m": 0.032,
+        "length_m": 1.0,
+        "gain_bandwidth_thz": 2.8284271247461903,
+        "noise_energy_pj_per_pass": 1e-06,
+        "random_seed": 20261018,
+        "noise_bandwidth_thz": 10.0
+      },
+      "connections": {
+        "in": "smf1-out"
+      }
+    },
+    {
+      "name": "gain_balancer1",
+      "type": "CircularGainBalancer",
+      "parameters": {
+        "enabled": false,
+        "strength": 1.0
+      },
+      "connections": {
+        "in": "edf1-out"
+      }
+    },
+    {
+      "name": "oc1",
+      "type": "OC",
+      "parameters": {
+        "cavity_ratio": 0.9,
+        "power_transmittance": 0.98
+      },
+      "connections": {
+        "in": "gain_balancer1-out"
+      }
+    },
+    {
+      "name": "pdiso1",
+      "type": "PDISO",
+      "parameters": {
+        "transmission_axis_angle_deg": 45.0
+      },
+      "connections": {
+        "in": "oc1-cavity"
+      }
+    }
+  ],
+  "start_element": "epc1",
+  "instruments": [
+    {
+      "name": "power_output",
+      "type": "VirtualOpticalPowerVisualizer",
+      "source": "oc1-extracted",
+      "parameters": {}
+    },
+    {
+      "name": "electrical_output",
+      "type": "Oscilloscope",
+      "source": "oc1-extracted",
+      "parameters": {
+        "responsivity_a_per_w": 0.95,
+        "load_resistance_ohm": 50.0,
+        "junction_capacitance_f": 2.4e-12,
+        "response_time_scale": 0.5,
+        "backend": "empirical",
+        "empirical_model_path": "/home/ray/learning/optics/工具代码/PD经验标定/输出/model.json",
+        "empirical_fwhm_fs": 1000.0,
+        "energy_reference_pj": 100.0,
+        "noise_bank": 1,
+        "noise_multiplier": 1.0,
+        "noise_seed": 20261215,
+        "noise_block_samples": 4096,
+        "quantize": true
+      }
+    },
+    {
+      "name": "spectrum_output",
+      "type": "OpticalSpectrumAnalyzer",
+      "source": "oc1-extracted",
+      "parameters": {
+        "wavelength_min_nm": 1500.0,
+        "wavelength_max_nm": 1600.0,
+        "normalize": true
+      }
+    }
+  ],
+  "reinforcement_learning": {
+    "instrument": "electrical_output",
+    "epc": "epc1",
+    "step_rounds": 2000,
+    "render_ui": false
+  },
+  "random_search": {
+    "enabled": false,
+    "instrument": "power_output",
+    "epcs": [
+      "epc1"
+    ],
+    "downsample_factor": 64,
+    "foreground_power_ratio": 10.0,
+    "min_pulse_peak_power_w": 1.0,
+    "lock_sample_count": 20,
+    "min_total_energy_pj": 5e-07,
+    "feedback_sample_count": 1000,
+    "feedback_check_interval": 100,
+    "max_data_size": 100,
+    "random_seed": 20261110
+  },
+  "basic_config": {
+    "initial_field_type": "noise",
+    "scientific_constants": {
+      "light_speed": 299792458.0
+    },
+    "init_gauss_optical_field": {
+      "wave_length_nm": 1550,
+      "sample_stride_fs": 5.0,
+      "sample_size": 65536,
+      "fwhm_time_fs": 100.0,
+      "peak_power_w": 1.0,
+      "polarization_angle_deg": 45.0,
+      "relative_phase_deg": 0.0
+    },
+    "init_noise_optical_field": {
+      "noise_energy_pj": 1e-06,
+      "random_seed": 20261215
+    },
+    "SMF": {
+      "step_length_m": 0.25,
+      "backend": "tensorrt",
+      "openvino_model_directory": "/home/ray/learning/optics/锁模激光学习/仿真/AutomaticModeLocked/models/smf",
+      "openvino_device": "CPU",
+      "tensorrt_model_directory": "/home/ray/learning/optics/锁模激光学习/仿真/AutomaticModeLocked/models/smf_tensorrt"
+    }
+  }
+}
